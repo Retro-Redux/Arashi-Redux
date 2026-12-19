@@ -196,51 +196,123 @@ test('background starfield is independently adjustable, deterministic and freeze
   assert.deepEqual(draw({background:'stars',motion:false},100),draw({background:'stars',motion:false},500));
 });
 
-test('animated horizon, nebula and aurora have distinct bounded, cyclic phase samples',async()=>{
+test('continuous atmospheric flow is bounded, smooth per step and visible within four seconds',async()=>{
   const {studyBackdropSample}=await import('../src/render/fx/redux-backgrounds.mjs');
+  const lum=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722;
   for(const style of ['A','B','C'])for(const kind of ['depth','nebula','aurora']){
-    const signatures=new Set();
-    for(const phase of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
-      const pixels=[];
-      for(let y=-1;y<=1;y+=.125)for(let x=-1;x<=1;x+=.125){
-        const color=studyBackdropSample(kind,style,x,y,phase);
-        assert(color.every(c=>Number.isFinite(c)&&c>=0&&c<=105));
-        const repeat=studyBackdropSample(kind,style,x,y,phase+2*Math.PI);
-        assert(color.every((c,i)=>Math.abs(c-repeat[i])<1e-8));
-        pixels.push(color.map(Math.round));
-      }
-      signatures.add(JSON.stringify(pixels));
+    let changed=0,total=0,adjacent=0;
+    for(let y=-1;y<=1;y+=.08)for(let x=-1;x<=1;x+=.08){
+      // 35% motion: four seconds of ordinary game time equals 1.4 motion seconds.
+      const start=studyBackdropSample(kind,style,x,y,0),later=studyBackdropSample(kind,style,x,y,1.4);
+      const next=studyBackdropSample(kind,style,x,y,1.4+.05*.35);
+      for(const c of [start,later,next])assert(c.every(n=>Number.isFinite(n)&&n>=0&&n<=105));
+      assert.deepEqual(later,studyBackdropSample(kind,style,x,y,1.4));
+      if(Math.abs(lum(start)-lum(later))*Math.sqrt(.45)>=2)changed++;
+      adjacent+=Math.abs(lum(next)-lum(later));total++;
     }
-    assert.equal(signatures.size,4,kind+' '+style);
+    assert(changed/total>(kind==='depth'?.05:.25),kind+' '+style+' four-second visible change');
+    assert(adjacent/total<1,kind+' '+style+' adjacent frames change gently');
+    // Advect long enough to cross the noise-tile boundaries; no NaNs or unbounded values.
+    assert(studyBackdropSample(kind,style,.3,-.7,10000).every(c=>Number.isFinite(c)&&c>=0&&c<=105));
   }
 });
-test('background morphs use cached phase textures, stable opacity and motion accessibility overrides',async()=>{
+test('flow textures reuse a single buffer, redraw at changed time, and freeze with motion overrides',async()=>{
   const {drawStudyBackground}=await import('../src/render/fx/redux-backgrounds.mjs');
-  let created=0;
+  let created=0,updates=0;
   const doc={createElement(){
-    const id=++created;
-    return {id,width:0,height:0,getContext(){return {
-      createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){},
-    };}};
+    const canvas={id:++created,width:0,height:0,checksum:0};
+    canvas.getContext=()=>({
+      createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},
+      putImageData(image){updates++;let n=0;for(let i=0;i<image.data.length;i++)n=(Math.imul(n,31)+image.data[i])|0;canvas.checksum=n;},
+    });
+    return canvas;
   }};
   for(const background of ['depth','nebula','aurora']){
     const draw=(frame,opts={})=>{
       const calls=[],ctx={canvas:{ownerDocument:doc},save(){},restore(){},globalAlpha:1,
-        drawImage(texture,...rect){calls.push({id:texture.id,alpha:this.globalAlpha,rect});}};
+        drawImage(texture,...rect){calls.push({id:texture.id,checksum:texture.checksum,alpha:this.globalAlpha,rect});}};
       drawStudyBackground(ctx,'A',{...STUDY_DEFAULTS,background,backgroundDetail:0,...opts},{frame});
       return calls;
     };
-    const before=created,initial=draw(0);
-    assert.equal(created-before,4);
+    const before=created,beforeUpdates=updates,initial=draw(0);
+    assert.equal(created-before,1);
     assert.equal(initial.length,1);
     assert.deepEqual(draw(999,{reduced:true}),initial);
     assert.deepEqual(draw(888,{motion:false}),initial);
     assert.deepEqual(draw(777,{backgroundMotion:0}),initial);
+    assert.equal(updates-beforeUpdates,1,'same visual time does not regenerate texture');
     assert.deepEqual(draw(777,{backgroundStrength:0}),[]);
-    const active=draw(175);
-    assert.equal(active.length,2);
-    assert.notDeepEqual(active,initial);
-    assert(Math.abs(active[0].alpha*(1-active[1].alpha)+active[1].alpha-Math.sqrt(.45))<1e-10);
-    assert.equal(created-before,4,'no per-frame texture generation');
+    const active=draw(80);
+    assert.equal(active.length,1);
+    assert.notEqual(active[0].checksum,initial[0].checksum);
+    assert.equal(active[0].id,initial[0].id);
+    assert.equal(active[0].alpha,Math.sqrt(.45));
+    assert.deepEqual(draw(80),active);
+    assert.equal(updates-beforeUpdates,2,'only a new visual time redraws the buffer');
+    assert.deepEqual(draw(200,{reduced:true}),initial);
+    assert.equal(created-before,1,'no per-frame canvas allocation');
   }
+});
+test('starfield continuously drifts with differentiated depth speeds',async()=>{
+  const {drawStudyBackground}=await import('../src/render/fx/redux-backgrounds.mjs');
+  const positions=frame=>{
+    const calls=[],ctx={save(){},restore(){},beginPath(){},arc(x,y,r){calls.push([x,y,r]);},fill(){},set fillStyle(v){}};
+    drawStudyBackground(ctx,'A',{...STUDY_DEFAULTS,background:'stars'}, {frame});
+    return calls;
+  };
+  const a=positions(0),b=positions(80);
+  // Ignore halo discs: all pinpoints have radius <=1.53, and are emitted
+  // in the same seeded order, even as their positions wrap the sky.
+  const cores=list=>list.filter(p=>p[2]<2);
+  const ac=cores(a),bc=cores(b);
+  assert.equal(ac.length,bc.length);
+  const moves=ac.map((p,i)=>{const d=Math.abs(p[0]-bc[i][0]);return Math.min(d,640-d);});
+  assert(moves.some(m=>m>45),'near stars travel visibly');
+  assert(moves.some(m=>m<15),'far stars move more slowly');
+  assert(moves.every(m=>m>4&&m<70),'no whole-screen positional jumps');
+});
+test('background-only lab preview advances visual time but never advances its held game',async()=>{
+  const {startReduxStudy}=await import('../src/lab/redux-study.mjs');
+  const elements=new Map();
+  class Node{
+    constructor(tag='div'){this.tagName=tag;this.children=[];this.value='';this.hidden=false;this.dataset={};this.listeners={};this.classList={add(){},toggle(){}};}
+    set id(v){elements.set(v,this);}
+    append(...nodes){for(const n of nodes){this.children.push(n);if(this.tagName==='select'&&this.children.length===1)this.value=n.value;}}
+    get options(){return this.children;}
+    addEventListener(n,fn){this.listeners[n]=fn;}
+    setAttribute(k,v){this[k]=v;}
+    querySelector(tag){return this.children.find(n=>n.tagName===tag);}
+    getContext(){return {};}
+    select(){}
+  }
+  const node=(id,tag='div',values=[])=>{const n=new Node(tag);n.id=id;for(const value of values){const option=new Node('option');option.value=value;n.append(option);}return n;};
+  for(const id of ['study-preset','preset-status','controls','views','timeline','time','source','actors','state','play','back','next','bg-preview','bg-preview-status','edit-hint','reset','export-one','export-all','import-study','link','address'])node(id);
+  for(const [id,values] of [['edit-look',['all','A','B','C']],['view',['compare','backgrounds']],['pair',['A','B','C']],['scene',[]],['enemy',['']],['speed',['1','.5','.25']],['export-look',['A','B','C']]])node(id,'select',values);
+  const doc={getElementById:id=>elements.get(id),createElement:tag=>new Node(tag),querySelectorAll:()=>[]};
+  let raf,query={matches:false,addEventListener(n,fn){this.change=fn;}};
+  const win={document:doc,location:new URL('https://example.test/?view=backgrounds&pair=A&seq=l1-early&step=175&animate=1'),localStorage:{getItem:()=>null,setItem(){}},matchMedia:()=>query,requestAnimationFrame:fn=>{raf=fn;}};
+  const realDraw=ReduxStudySession.prototype.draw,calls=[];
+  ReduxStudySession.prototype.draw=function(key,ctx,options){calls.push({step:this.stepNumber,frame:this.game.frameCounter,backgroundFrame:options.backgroundFrame,snapshot:JSON.stringify(this.game.snapshot())});};
+  try{
+    startReduxStudy(data,win);
+    const preview=elements.get('bg-preview'),play=elements.get('play');
+    assert.equal(preview['aria-pressed'],'true');
+    const held=calls.at(-1);
+    assert.equal(held.step,175);assert.equal(held.backgroundFrame,held.frame);
+    raf(1000);raf(1051);raf(1102);
+    const after=calls.at(-1);
+    assert.equal(after.snapshot,held.snapshot);
+    assert.equal(after.frame,held.frame);assert.equal(after.backgroundFrame,held.frame+2);
+    play.onclick();assert.equal(preview['aria-pressed'],'false');
+    raf(2000);raf(2051);
+    assert.equal(calls.at(-1).step,176);
+    assert.equal(calls.at(-1).backgroundFrame,undefined);
+    preview.onclick();assert.equal(play['aria-pressed'],'false');
+    const beforeMotionReduction=calls.at(-1).step;
+    query.matches=true;query.change();
+    assert.equal(preview.disabled,true);assert.equal(preview['aria-pressed'],'false');
+    raf(3000);raf(3100);assert.equal(calls.at(-1).step,beforeMotionReduction);
+    assert.equal(calls.at(-1).backgroundFrame,undefined);
+    elements.get('link').onclick();assert(!elements.get('address').value.includes('animate='));
+  }finally{ReduxStudySession.prototype.draw=realDraw;}
 });

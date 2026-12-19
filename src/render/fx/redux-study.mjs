@@ -395,7 +395,7 @@ export class ReduxStudyRenderer extends VectorFieldRenderer {
     const evolving=animated&&o.evolve?.09*(1+Math.sin(t*.8)):0;
     const theme=studyTheme(style,spectrum||o.reduced?levelRGB:field,{spectrum,evolution:evolving}),{near,far}=theme;
     const live=trace.actors.filter(a=>a.kind==='Shot');
-    drawStudyBackground(ctx,style,o,{w:v.w,h:v.h,frame:g.frameCounter});
+    drawStudyBackground(ctx,style,o,{w:v.w,h:v.h,frame:o.backgroundFrame??g.frameCounter});
     const moving=trace.fields?.at(-1), movingRanges=new Set(), travelSpots=new Set();
     // The star tunnel is a real game layer even when the decorative background is black.
     // Keep its emitted heads exactly in place, add a short radial streak towards the

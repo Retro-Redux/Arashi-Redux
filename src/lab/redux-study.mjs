@@ -76,14 +76,24 @@ export function startReduxStudy(data,win){
     }
   }
   let playing=false,speed=1,prior=0,acc=0;
+  let bgAnimating=false,bgOffset=0,bgPrior=0,bgAcc=0;
+  const canAnimateBackground=()=>{const o=effective($('pair').value);return $('view').value==='backgrounds'&&o.motion&&!o.reduced&&o.backgroundMotion>0&&o.backgroundStrength>0;};
+  function setBackgroundPreview(v){bgAnimating=v&&canAnimateBackground();bgOffset=bgPrior=bgAcc=0;if(bgAnimating)setPlaying(false);}
   function paint(){
     const mode=$('view').value;
     const pair=$('pair').value;
+    if(bgAnimating&&!canAnimateBackground())setBackgroundPreview(false);
+    const preview=$('bg-preview');
+    preview.hidden=mode!=='backgrounds';preview.disabled=!canAnimateBackground();
+    preview.textContent=bgAnimating?'Stop background animation':'Animate backgrounds';
+    preview.setAttribute('aria-pressed',String(bgAnimating));
+    const note=$('bg-preview-status');note.hidden=mode!=='backgrounds';
+    note.textContent=bgAnimating?'Backdrop animation running · replay frame held':!canAnimateBackground()?'Backdrop motion disabled by motion, strength or reduced-motion settings.':'Animate the backdrops without advancing the game.';
     for(const [key,p] of panels){
       const background=key.startsWith('bg-'),normal=key!=='old'&&!background;
       p.article.hidden=!(mode==='backgrounds'&&background||mode==='all'&&normal||mode==='compare'&&normal&&key!=='classic'||mode===key||mode==='pair'&&['classic',pair].includes(key)||mode==='enemyPair'&&['old',pair].includes(key));
       if(!p.article.hidden){
-        if(background){const kind=key.slice(3);session.draw(pair,p.ctx,{...effective(pair),background:kind});p.article.querySelector('button').textContent=working[pair].background===kind?'Selected for '+pair:'Use for '+pair;}
+        if(background){const kind=key.slice(3);session.draw(pair,p.ctx,{...effective(pair),background:kind,backgroundFrame:bgAnimating?session.game.frameCounter+bgOffset:undefined});p.article.querySelector('button').textContent=working[pair].background===kind?'Selected for '+pair:'Use for '+pair;}
         else if(key==='old'){p.header.textContent=pair+' · Original silhouettes';session.draw(pair,p.ctx,{...effective(pair),enemyDesign:'original',projectileDesign:'original'});}
         else {if(key!=='classic')p.header.textContent=key+' · '+STUDY_LOOKS[key]+(mode==='enemyPair'?' · New silhouettes':'');session.draw(key,p.ctx,mode==='enemyPair'?{...effective(pair),enemyDesign:'redux'}:effective(key==='classic'?pair:key));}
       }
@@ -96,8 +106,8 @@ export function startReduxStudy(data,win){
     $('actors').textContent=Object.entries(counts).map(([k,n])=>k+' '+n).join(' · ')||'No tagged draws on this frame';
     $('state').textContent='Level '+session.game.level.lvNumber+' · Score '+session.game.hero.score+' · '+session.game.phase+' · '+session.trace.births.length+' impact/crack births';
   }
-  function setPlaying(v){playing=v;$('play').textContent=v?'Pause':'Play';$('play').setAttribute('aria-pressed',String(v));prior=0;acc=0;}
-  function seek(n){setPlaying(false);session.seek(n);paint();}
+  function setPlaying(v){if(v&&bgAnimating)setBackgroundPreview(false);playing=v;$('play').textContent=v?'Pause':'Play';$('play').setAttribute('aria-pressed',String(v));prior=0;acc=0;}
+  function seek(n){setBackgroundPreview(false);setPlaying(false);session.seek(n);paint();}
   $('enemy').onchange=()=>{
     const kind=$('enemy').value;if(!kind)return;
     let best=null;
@@ -119,8 +129,9 @@ export function startReduxStudy(data,win){
   };
   $('scene').onchange=()=>{name=$('scene').value;session=new ReduxStudySession(data,name);seek(1);};
   $('play').onclick=()=>{if(!playing&&session.stepNumber===session.max)session.seek(1);setPlaying(!playing);paint();};
+  $('bg-preview').onclick=()=>{setBackgroundPreview(!bgAnimating);paint();};
   $('back').onclick=()=>seek(session.stepNumber-1);$('next').onclick=()=>seek(session.stepNumber+1);
-  $('timeline').oninput=()=>seek(Number($('timeline').value));const matchBackgroundControls=()=>{if($('view').value==='backgrounds'){edit.value=$('pair').value;edit.onchange();}paint();};
+  $('timeline').oninput=()=>seek(Number($('timeline').value));const matchBackgroundControls=()=>{if($('view').value!=='backgrounds')setBackgroundPreview(false);if($('view').value==='backgrounds'){edit.value=$('pair').value;edit.onchange();}paint();};
   $('view').onchange=matchBackgroundControls;$('pair').onchange=matchBackgroundControls;
   $('speed').onchange=()=>{speed=Number($('speed').value);};
   for(const btn of doc.querySelectorAll('[data-preset]'))btn.onclick=()=>{
@@ -140,14 +151,20 @@ export function startReduxStudy(data,win){
       changed();
     }catch(e){status.textContent=e.message;}
   };
-  $('link').onclick=()=>{const url=new URL(win.location.href);url.searchParams.set('seq',name);url.searchParams.set('step',session.stepNumber);url.searchParams.set('view',$('view').value);url.searchParams.set('pair',$('pair').value);$('address').value=url.href;$('address').hidden=false;$('address').select();};
+  $('link').onclick=()=>{const url=new URL(win.location.href);url.searchParams.set('seq',name);url.searchParams.set('step',session.stepNumber);url.searchParams.set('view',$('view').value);url.searchParams.set('pair',$('pair').value);url.searchParams.delete('animate');$('address').value=url.href;$('address').hidden=false;$('address').select();};
   function loop(now){
     if(playing){if(prior)acc+=Math.min(now-prior,175)*speed;prior=now;let drew=false;while(acc>=1000/20.05){acc-=1000/20.05;session.advance();drew=true;if(session.stepNumber>=session.max){setPlaying(false);break;}}if(drew)paint();}
+    else if(bgAnimating){
+      if(bgPrior)bgAcc+=Math.min(now-bgPrior,175)*20/1000;bgPrior=now;
+      const n=Math.floor(bgAcc);if(n){bgAcc-=n;bgOffset+=n;paint();}
+    }
     win.requestAnimationFrame(loop);
   }
   const initial=params.has('step')?Number(params.get('step')):name==='d130-capture'?40:1;
   if([...$('view').options].some(o=>o.value===params.get('view')))$('view').value=params.get('view');
   if(Object.hasOwn(STUDY_LOOKS,params.get('pair')))$('pair').value=params.get('pair');
   if($('view').value==='backgrounds'){edit.value=$('pair').value;edit.onchange();}
-  seek(Number.isFinite(initial)?initial:1);win.requestAnimationFrame(loop);
+  seek(Number.isFinite(initial)?initial:1);
+  if(params.get('animate')==='1'&&canAnimateBackground()){setBackgroundPreview(true);paint();}
+  win.requestAnimationFrame(loop);
 }
