@@ -2,7 +2,7 @@
 
 > Later milestone: docs/M2B_FIDELITY.md adds Fuseballs, Pulsars, their Tankers and doomsday levels, so the per-level "not in this build yet" note no longer applies.
 
-Branch `feature/m2a-tankers-spikers`, based on the M1 head 8be016b. Runnable build: `dist/index.html`. The M1 review build is kept byte-for-byte as `dist/m1-index.html` (and on its own branch) for the owner's pending play assessment. Controls, sensitivity and every M1 rule are unchanged; this milestone adds enemies only.
+Branch `feature/m2a-tankers-spikers`, based on the M1 head 8be016b. Runnable build: `dist/index.html`. The M1 review build is kept as `dist/m1-index.html` for the owner's pending play assessment. It was originally byte-for-byte identical to commit 8be016b; the organization rename rebuilt that exact source with only the GPL project link and link label updated (see docs/M1_FIDELITY.md). Controls, sensitivity and every M1 rule are unchanged; this milestone adds enemies only.
 
 **Levels 1 to 10 now have their whole original enemy roster.** From level 11 the original also sends Fuseballs (and Pulsars from 17); those are still missing and the page says so per level.
 

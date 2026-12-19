@@ -101,7 +101,7 @@
   },
   {
    "area": "hosted",
-   "check": "https://fun-runner.github.io/Arashi-Redux/: served page",
+   "check": "Historical preview (current address: https://retro-redux.github.io/Arashi-Redux/): served page",
    "result": "pass",
    "detail": "HTTP 200, SHA-256 906dea1be7957727a77b987839fb162e32e0868d455670a97e687a97f1c2ddf1"
   },

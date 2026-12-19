@@ -4,13 +4,15 @@
 
 ## Candidate identity
 
+> Organization rename maintenance: the hashes below pin the rebuilt pages with the current source URL. The original M5 candidate and the dated QA results remain historical at their original commit; the hosted-check label in the copied evidence identifies the new address without claiming a new hosted check. No preview was redeployed for this rename.
+
 | Item | Value |
 |---|---|
 | Base | accepted M4B `5befa584400f77e6cc7c412d704fc4c948cb3d25` (draft PR #19) |
 | Branch | `feature/m5-release-readiness` (draft PR, stacked on #19) |
 | Candidate commit | the head of that PR; the exact SHA is in the PR description and the handoff comment on issue #20. A document cannot name the commit that contains it. |
-| `dist/index.html` | 674,253 bytes, SHA-256 `e2194ad0bd9db9f01f7bc6fde250705a3dc8bc8cc1a9c19d42f38225ce33be60` |
-| `dist/visual-lab.html` | 261,301 bytes, SHA-256 `bcaa1fb1f75d143354940a3c835faff15effcc48940e8371cb07ededfdf34b43` |
+| `dist/index.html` | 674,306 bytes, SHA-256 `21fe4ef2e8c41d4514e7c11698d4f24b54289961aa9e96a6fb91a114fe3193f9` |
+| `dist/visual-lab.html` | 261,319 bytes, SHA-256 `4a8ef74bef5b535d76326474ede3ea484215a99c2c54299ae8fe4b5881bb9291` |
 | Development preview (unchanged) | `preview` `bf4659fcc26aac11aad1114de2d2c13b50b3fd84` serves the M4B build: `index.html` = `candidate.html` SHA-256 `906dea1b…c2ddf1`, `visual-lab.html` `14a6d4b3…cfffb53` (checked over HTTPS on 2026-12-15) |
 
 `tests/m5.test.mjs` fails if the two hashes above stop matching `dist/`, so this table cannot silently go stale. The page footer reads "M5 candidate build · not a release".
@@ -110,12 +112,12 @@ Nothing in `src/core`, `src/data`, `src/audio` or `src/render` changed. In `src/
   - `git archive 5befa58` into an empty folder, `dist/` deleted, rebuilt with Node 20.20.2 and with Node 24.14.1: byte-identical to the committed pages (SHA-256 above for M4B; the same method applies to the candidate).
   - `tests/m5.test.mjs` checks that two builds are identical, that no build input contains CR, and that `.gitattributes` forces LF.
 - **Self-contained.** One HTML file each, no external scripts, styles, fonts or images, and no network APIs in the script (`fetch`, XHR, WebSocket, beacons and workers are absent; tested). The only URLs are links in the credits.
-- **Notices in each page.** Full MIT text of the original Arashi; full GPL v2 text; the ArashiJS credit pinned at `cb8c908`; the upstream revision `9478ac6`; where the source is (`github.com/FUN-Runner/Arashi-Redux`). THIRD_PARTY.md lists every import.
+- **Notices in each page.** Full MIT text of the original Arashi; full GPL v2 text; the ArashiJS credit pinned at `cb8c908`; the upstream revision `9478ac6`; where the source is (`github.com/Retro-Redux/Arashi-Redux`). THIRD_PARTY.md lists every import.
 - **Provenance caveats (unchanged, not cleared).**
   - **Original sound samples.** They ship under the owner's decision of 2026-12-15 that the upstream MIT licence covers them. The upstream README names only the code, no file says who made the samples, FallYell is a voice of unknown origin, and the 1.1.1 ReadMe allowed only non-profit distribution. The removal path is in THIRD_PARTY.md. **This provenance issue is not cleared.**
   - **Resource version.** It is 1.1d2. SPCE, CLOT, GNRL, TEXT 2128 and SKIT match the shipped 1.1.1, but parity between the source and the shipped binary is not proven in general (M0).
 - **Photosensitivity.** The reduced-flashing modes limit full-screen flashes and are measured by `tools/flash-report.mjs`. **The game is not certified photosensitivity-safe**; the page says so under Display.
-- **Visibility.** The repository is public (GitHub reports `visibility: public`), and the Pages development preview at `https://fun-runner.github.io/Arashi-Redux/` is publicly reachable.
+- **Visibility.** The repository is public (GitHub reports `visibility: public`), and the Pages development preview at `https://retro-redux.github.io/Arashi-Redux/` was publicly reachable during M5 QA; the organization has since moved to the address shown.
 
 ## Integration audit: main through M4B
 

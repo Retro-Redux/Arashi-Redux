@@ -35,7 +35,7 @@ test('M5: the pages make no network requests of their own and carry their notice
     assert.ok(!/<(script|link|img|iframe)[^>]+(src|href)=["']?https?:/i.test(html), name + ': nothing loaded from elsewhere');
     assert.ok(html.includes('Copyright (c) 1992-1993, Juri Munkki'), name + ': original MIT notice');
     assert.ok(html.includes('Version 2, June 1991'), name + ': GPL v2 text');
-    assert.ok(html.includes('github.com/FUN-Runner/Arashi-Redux'), name + ': where the corresponding source is');
+    assert.ok(html.includes('github.com/Retro-Redux/Arashi-Redux'), name + ': where the corresponding source is');
   }
 });
 

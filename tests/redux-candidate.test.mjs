@@ -64,8 +64,8 @@ test('player/plasma geometry, projected fly spikes, real strong zap and player d
  const trace=studyStep({game:g,step:()=>g.flySpikes(4)});assert(trace.spikeLines.length>0);
  for(const sp of trace.spikeLines)assert.deepEqual([...sp.base,...sp.tip,sp.color],g.dl.lines.slice(sp.start,sp.start+5));
 });
-test('production pages stay byte-identical; both M6 generated pages match source',()=>{
- const expected={'dist/index.html':'fb74a041f116a164f597e1a2a442a731102ca8c9','dist/visual-lab.html':'a861164d9ab882b633500342164adeb875aa7956','dist/m6a-lab.html':'b14d91f5684b4c708ecf3564ddfb6e254eed1ab7'};
+test('production pages match their pinned rename-only rebuilds; both M6 generated pages match source',()=>{
+ const expected={'dist/index.html':'170eaf298d6842bdcd877f7f7bc8e8a671fbd6fa','dist/visual-lab.html':'a7441a1a40ead83302101c21fa0f6f2878225a33','dist/m6a-lab.html':'f8f8d0e15f4bee469af93f28c3e2d3bfba8271e4'};
  for(const [name,sha] of Object.entries(expected)){
   const s=Buffer.from(build(name));assert.equal(createHash('sha1').update('blob '+s.length+'\0').update(s).digest('hex'),sha);
  }

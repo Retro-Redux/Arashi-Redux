@@ -23,7 +23,7 @@ The same A/B/C field material now renders the actual projected field while it fl
 ## Validation and limitations
 
 - Eight targeted Node tests pass, including identical snapshots, display lists, sounds and events across all seven replay windows, actual draw classes, original line-break events, deterministic seek and approved defaults.
-- Generated previous M6A lab is byte-identical; both standalone study sources match their generated pages.
+- Generated previous M6A lab was byte-identical at this review commit (before the organization rename); both standalone study sources match their generated pages.
 - 2,030 additional offscreen Canvas 2D transition renders cover both arrival and the actual level 18→19 fly-through, all treatments, luminous points / original-led palette, reduced motion and Classic. The new test checks exact emitted field and star ranges, projected border endpoints, arrival matching the static grid, wrapper restoration and the final fly-through frame that swaps the level. The fly-out path uses the same fieldRide hook but is not present in the seven replay windows.
 - 280 offscreen Canvas 2D sample renders cover all seven replays, all four looks (Classic and A–C) and both silhouette choices. The new silhouette and muted trail need owner visual/feel review. Safari, phones and physical devices were not tested. Reduced motion suppresses new motion/fragment/trail effects but isn't a photosensitivity certification.
 - The study omits playable input, audio and persistent settings on purpose. It is a replay review, not a new production renderer. The complete repo-wide test suite was not run in the partial source checkout.

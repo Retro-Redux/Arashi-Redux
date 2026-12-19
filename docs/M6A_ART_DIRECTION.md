@@ -10,7 +10,7 @@ Branch `feature/m6a-reactive-vector-lab`, based on the M5 candidate `e537c0a5fa2
 Each reel joins four clips: level 1 first shots and kills, then level 8 dense fire and a superzap, then a Flipper capturing the ship on level 20, then a superzap and the fly-through from level 18 to 19. All four are real play (see Sequences).
 
 ## Unchanged on purpose
-- **The game** (`dist/index.html`) and **the M3C lab** (`dist/visual-lab.html`) are byte-for-byte the M5 candidate's (SHA-256 `e2194ad0…be60` and `bcaa1fb1…4b43`, as recorded in `docs/M5_RELEASE_READINESS.md`; `tests/m5.test.mjs` still checks them). The prototype is not in either; a test checks that too.
+- **The game** (`dist/index.html`) and **the M3C lab** (`dist/visual-lab.html`) were byte-for-byte the original M5 candidate's; the organization rename later changed only the project source link and label. The rebuilt SHA-256s are pinned in `docs/M5_RELEASE_READINESS.md` and checked by `tests/m5.test.mjs`. The prototype is not in either; a test checks that too.
 - **Classic, Original look and the approved defaults** (Classic + Dynamic + title B): untouched. **Settings schema** (v6), production Redux, input, persistence, suspended runs, scoring, rules and timing: untouched. No existing source module was edited; the only changed existing file is `tools/build.mjs` (one more page).
 - **M5 preview, `main`, PR #21:** untouched. Nothing merged or deployed.
 

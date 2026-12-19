@@ -4,6 +4,8 @@
 
 Branch `feature/m1-classic-vertical-slice`, built on the validated M0 head. Runnable build: open `dist/index.html` in a desktop browser (no server, no network). Rebuild with `node tools/build.mjs`.
 
+**Archived M1 rebuild:** export commit `8be016b6814604ffddb66b7b69d90f63647e5c54` into a separate directory, update only the project repository URL and its link label in that revision's `tools/page.html` to `https://github.com/Retro-Redux/Arashi-Redux` and `Retro-Redux/Arashi-Redux`, run `node tools/build.mjs` there, and copy the generated `dist/index.html` to `dist/m1-index.html` in the current checkout. Before that URL-only change, the archived sources rebuilt the original artifact byte-for-byte. The updated artifact SHA-256 is pinned in `tests/m1-regression.test.mjs`.
+
 The slice is a translation of the original C, not a new design. Each JavaScript method keeps the name of the C function it comes from so a rule can be checked against the source. Baseline data is the shipped 1.1.1 data (docs/M0_VALIDATION.md). Baseline code is the 1.1d2 source archive; whether that source matches the shipped binary is still unproven.
 
 ## Implemented from source

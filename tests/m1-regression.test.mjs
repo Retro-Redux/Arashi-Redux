@@ -68,10 +68,11 @@ test('with the original Spiker dice the same seed gives a different, but rule-id
   assert.ok(g.spikers.slice(0, 16).every((s) => s.top === 120 && s.direction === 0), 'no spikes on level 1');
 });
 
-test('the M1 review build is kept unchanged beside the current one', () => {
-  // dist/m1-index.html is `git show 8be016b:dist/index.html`, kept so the owner can play M1
-  // and the current build from one checkout.
+test('the M1 review build is preserved beside the current one, with its current source URL', () => {
+  // Rebuilt from the source tree at 8be016b with only the GPL project link and label
+  // updated for the organization rename; kept so the owner can play both builds.
   const m1 = readFileSync(new URL('../dist/m1-index.html', import.meta.url));
-  assert.equal(createHash('sha256').update(m1).digest('hex'), '3ab0e0f5d2a0aa72efbee44e16d35c4d62806d2cd41c55c45a03fbbbe9e94409');
+  assert.equal(createHash('sha256').update(m1).digest('hex'), '126c552ce13fe27fd65917cb693c7d222dc22d2fa66f0e98c651f1eea6785036');
   assert.ok(m1.toString('utf8').includes('M1 review build'));
+  assert.ok(m1.toString('utf8').includes('https://github.com/Retro-Redux/Arashi-Redux'));
 });
