@@ -145,3 +145,53 @@ test('independent A/B/C drafts round-trip with complete settings and reject malf
   assert.throws(()=>parseStudyPack(bad));assert.equal(w.C.energy,147);
   const wrong=structuredClone(pack);wrong.presets.C.look='A';assert.throws(()=>parseStudyPack(wrong));
 });
+
+test('Redux background choices remain independent of the look and old presets',async()=>{
+  const {STUDY_BACKGROUNDS}=await import('../src/render/fx/redux-backgrounds.mjs');
+  const {parseStudyPreset}=await import('../src/render/fx/redux-controls.mjs');
+  assert.equal(STUDY_DEFAULTS.background,'black');
+  assert.deepEqual(STUDY_BACKGROUNDS.map(([k])=>k),['black','depth','stars','nebula','aurora']);
+  for(const [background] of STUDY_BACKGROUNDS)for(const look of ['A','B','C']){
+    const preset=parseStudyPreset({version:1,look,options:{background}});
+    assert.equal(preset.options.background,background);
+    assert.equal(preset.options.backgroundMotion,35);
+    assert.equal(preset.options.backgroundDetail,65);
+  }
+  for(const options of [{background:'unknown'},{backgroundMotion:101},{backgroundDetail:-1}])
+    assert.throws(()=>parseStudyPreset({version:1,look:'A',options}));
+});
+test('procedural background samples are deterministic, capped and materially distinct',async()=>{
+  const {studyBackdropSample}=await import('../src/render/fx/redux-backgrounds.mjs');
+  const signatures=new Set();
+  for(const kind of ['depth','nebula','aurora'])for(const style of ['A','B','C']){
+    const values=[];
+    for(let y=-1;y<=1;y+=.1)for(let x=-1;x<=1;x+=.1){
+      const value=studyBackdropSample(kind,style,x,y);
+      assert(value.every(n=>Number.isFinite(n)&&n>=0&&n<=105));
+      assert.deepEqual(value,studyBackdropSample(kind,style,x,y));
+      values.push(value.map(Math.round));
+    }
+    assert(new Set(values.map(v=>v.join(','))).size>40);
+    signatures.add(JSON.stringify(values));
+  }
+  assert.equal(signatures.size,9);
+  for(const kind of ['black','stars','unknown'])assert.deepEqual(studyBackdropSample(kind,'A',0,0),[0,0,0]);
+});
+test('background starfield is independently adjustable, deterministic and freezes with reduced motion',async()=>{
+  const {drawStudyBackground}=await import('../src/render/fx/redux-backgrounds.mjs');
+  const draw=(opts,frame)=>{
+    const calls=[],ctx={save(){},restore(){},beginPath(){},arc(...a){calls.push(a);},fill(){},set fillStyle(v){calls.push(v);}};
+    drawStudyBackground(ctx,'A',{...STUDY_DEFAULTS,...opts},{frame});
+    return calls;
+  };
+  assert.deepEqual(draw({background:'black'},100),[]);
+  assert.deepEqual(draw({background:'stars',backgroundStrength:0},100),[]);
+  assert.deepEqual(draw({background:'stars',backgroundDetail:0},100),[]);
+  const stars=draw({background:'stars'},100);
+  assert(stars.length>200);
+  assert.deepEqual(stars,draw({background:'stars'},100));
+  assert.notDeepEqual(stars,draw({background:'stars'},500));
+  assert(draw({background:'stars',backgroundDetail:5},100).length<stars.length);
+  assert.deepEqual(draw({background:'stars',reduced:true},100),draw({background:'stars',reduced:true},500));
+  assert.deepEqual(draw({background:'stars',motion:false},100),draw({background:'stars',motion:false},500));
+});

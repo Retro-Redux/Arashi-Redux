@@ -6,6 +6,7 @@ import { COLOR_BG1, COLOR_BG2 } from '../../core/game.mjs';
 import { collectScene, screenPalette, viewport, css } from '../scene.mjs';
 import { textLines } from '../segments.mjs';
 import { STUDY_MATERIALS, studyTheme, studyHUDInk, studyActorInk, studyReadable } from './redux-materials.mjs';
+import { drawStudyBackground } from './redux-backgrounds.mjs';
 import { VectorFieldRenderer } from './vectorfield.mjs';
 import { fxRandom, fxRgb, fxCss, fxHot, fxClamp, fxFieldPoint, fxLocate } from './fxcore.mjs';
 
@@ -19,7 +20,7 @@ export const STUDY_DEFAULTS = Object.freeze({
   shot: 'streak', debris: 'spray', trails: 'subtle', enemyDesign: 'redux', enemyStyle: 'class', enemyAccent: 70,
   particleDepth: 'screen', particleSpeed: 100, particleLife: 100, particleSize: 100, particleSpin: 100,
   playerDesign:'wing', projectileDesign:'dart', spikeDesign:'needle', zapDesign:'cascade', deathDesign:'shards', shellDesign:'material',
-  background: 'black', backgroundStrength: 45, transitionStars: 'streaks', starStreak: 65, hud: 'original', scoreFeedback: 'off', reduced: false,
+  background: 'black', backgroundStrength: 45, backgroundMotion: 35, backgroundDetail: 65, transitionStars: 'streaks', starStreak: 65, hud: 'original', scoreFeedback: 'off', reduced: false,
 });
 const STUDY_METHODS = {
   drawFlipper: 'Flipper', drawTanker: 'Tanker', drawSpiker: 'Spiker',
@@ -328,7 +329,7 @@ export function drawStudyShell(ctx,screen,o,style,overlay=null){
   const lw=Math.max(1/v.scale,o.lines/100),energy=o.energy/100;
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
   ctx.save();ctx.beginPath();ctx.rect(v.ox,v.oy,v.w*v.scale,v.h*v.scale);ctx.clip();ctx.setTransform(v.scale,0,0,v.scale,v.ox,v.oy);ctx.lineCap='round';ctx.lineJoin='round';
-  if(o.background!=='black'){const g=ctx.createRadialGradient(v.w/2,v.h/2,0,v.w/2,v.h/2,Math.max(v.w,v.h)*.74);g.addColorStop(0,fxCss(far,.08*o.backgroundStrength/100));g.addColorStop(1,'#000');ctx.fillStyle=g;ctx.fillRect(0,0,v.w,v.h);}
+  drawStudyBackground(ctx,style,o,{w:v.w,h:v.h,frame:screen.stepCount??screen.frameCounter??0});
   const draw=(map,staticLayer=false)=>{for(const [i,lines] of map){
     const grad=ctx.createLinearGradient(0,0,v.w,v.h);grad.addColorStop(0,fxCss(studyMix(near,fxHot(palette[i],.4),.45)));grad.addColorStop(1,fxCss(studyMix(far,fxHot(palette[i],.35),.4)));
     for(let j=0;j<lines.length;j+=4){const a=lines.slice(j,j+2),b=lines.slice(j+2,j+4);
@@ -394,13 +395,7 @@ export class ReduxStudyRenderer extends VectorFieldRenderer {
     const evolving=animated&&o.evolve?.09*(1+Math.sin(t*.8)):0;
     const theme=studyTheme(style,spectrum||o.reduced?levelRGB:field,{spectrum,evolution:evolving}),{near,far}=theme;
     const live=trace.actors.filter(a=>a.kind==='Shot');
-    const bg=o.backgroundStrength/100;
-    if(o.background!=='black' && grid) {
-      const c=[grid.xcen+grid.outline.xoff,grid.ycen+grid.outline.yoff];
-      const grad=ctx.createRadialGradient(c[0],c[1],0,c[0],c[1],340);
-      grad.addColorStop(0,fxCss(far,.12*bg));grad.addColorStop(1,'#000');ctx.fillStyle=grad;ctx.fillRect(0,0,640,480);
-      if(o.background==='stars') { const r=fxRandom(713);for(let i=0;i<90;i++){const x=r()*640,y=r()*480;ctx.fillStyle=fxCss(near,.10*bg+r()*.16*bg);ctx.fillRect(x,y,1,1);} }
-    }
+    drawStudyBackground(ctx,style,o,{w:v.w,h:v.h,frame:g.frameCounter});
     const moving=trace.fields?.at(-1), movingRanges=new Set(), travelSpots=new Set();
     // The star tunnel is a real game layer even when the decorative background is black.
     // Keep its emitted heads exactly in place, add a short radial streak towards the

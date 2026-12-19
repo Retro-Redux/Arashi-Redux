@@ -2,6 +2,7 @@
 import { M6A_SEQUENCES } from './m6a-scenes.mjs';
 import { Display } from '../render/display.mjs';
 import { STUDY_SECTIONS, parseStudyPreset, studyWorkingPresets, studyPresetPack, parseStudyPack } from '../render/fx/redux-controls.mjs';
+import { STUDY_BACKGROUNDS } from '../render/fx/redux-backgrounds.mjs';
 import { studyStep, studyInitialTrace, ReduxStudyRenderer, STUDY_DEFAULTS, STUDY_LOOKS } from '../render/fx/redux-study.mjs';
 
 export class ReduxStudySession {
@@ -66,23 +67,28 @@ export function startReduxStudy(data,win){
   for(const [k,seq] of Object.entries(M6A_SEQUENCES)){const el=doc.createElement('option');el.value=k;el.textContent=seq.label;$('scene').append(el);}
   $('scene').value=name;
   const panels=new Map();
-  for(const [key,label] of Object.entries({classic:'Classic · approved reference',old:'Original silhouettes',...STUDY_LOOKS})){
-    const article=doc.createElement('article'), header=doc.createElement('h2'), canvas=doc.createElement('canvas');header.textContent=key==='classic'||key==='old'?label:key+' · '+label;
+  for(const [key,label] of Object.entries({classic:'Classic · approved reference',old:'Original silhouettes',...STUDY_LOOKS,...Object.fromEntries(STUDY_BACKGROUNDS.map(([k,label])=>['bg-'+k,label]))})){
+    const article=doc.createElement('article'), header=doc.createElement('h2'), canvas=doc.createElement('canvas');header.textContent=key==='classic'||key==='old'||key.startsWith('bg-')?label:key+' · '+label;
     canvas.width=960;canvas.height=720;canvas.setAttribute('aria-label',header.textContent);article.dataset.look=key;article.append(header,canvas);$('views').append(article);panels.set(key,{article,header,ctx:canvas.getContext('2d')});
+    if(key.startsWith('bg-')){
+      const choose=doc.createElement('button');choose.textContent='Use this backdrop';choose.className='choose-bg';
+      choose.onclick=()=>{const pair=$('pair').value;edit.value=pair;working[pair].background=key.slice(3);edit.onchange();changed();};article.append(choose);
+    }
   }
   let playing=false,speed=1,prior=0,acc=0;
   function paint(){
     const mode=$('view').value;
     const pair=$('pair').value;
     for(const [key,p] of panels){
-      const normal=key!=='old';
-      p.article.hidden=!(mode==='all'&&normal||mode==='compare'&&normal&&key!=='classic'||mode===key||mode==='pair'&&['classic',pair].includes(key)||mode==='enemyPair'&&['old',pair].includes(key));
+      const background=key.startsWith('bg-'),normal=key!=='old'&&!background;
+      p.article.hidden=!(mode==='backgrounds'&&background||mode==='all'&&normal||mode==='compare'&&normal&&key!=='classic'||mode===key||mode==='pair'&&['classic',pair].includes(key)||mode==='enemyPair'&&['old',pair].includes(key));
       if(!p.article.hidden){
-        if(key==='old'){p.header.textContent=pair+' · Original silhouettes';session.draw(pair,p.ctx,{...effective(pair),enemyDesign:'original',projectileDesign:'original'});}
+        if(background){const kind=key.slice(3);session.draw(pair,p.ctx,{...effective(pair),background:kind});p.article.querySelector('button').textContent=working[pair].background===kind?'Selected for '+pair:'Use for '+pair;}
+        else if(key==='old'){p.header.textContent=pair+' · Original silhouettes';session.draw(pair,p.ctx,{...effective(pair),enemyDesign:'original',projectileDesign:'original'});}
         else {if(key!=='classic')p.header.textContent=key+' · '+STUDY_LOOKS[key]+(mode==='enemyPair'?' · New silhouettes':'');session.draw(key,p.ctx,mode==='enemyPair'?{...effective(pair),enemyDesign:'redux'}:effective(key==='classic'?pair:key));}
       }
     }
-    $('views').classList.toggle('single',!['all','compare','pair','enemyPair'].includes(mode));$('views').classList.toggle('triple',mode==='compare');$('pair').hidden=!['pair','enemyPair'].includes(mode);
+    $('views').classList.toggle('single',!['all','compare','pair','enemyPair','backgrounds'].includes(mode));$('views').classList.toggle('triple',['compare','backgrounds'].includes(mode));$('pair').hidden=!['pair','enemyPair','backgrounds'].includes(mode);
     $('timeline').max=session.max;$('timeline').value=session.stepNumber;
     $('time').textContent=(session.stepNumber/20.05).toFixed(2)+' s / '+(session.max/20.05).toFixed(2)+' s';
     $('source').textContent=M6A_SEQUENCES[name].source;
@@ -114,14 +120,15 @@ export function startReduxStudy(data,win){
   $('scene').onchange=()=>{name=$('scene').value;session=new ReduxStudySession(data,name);seek(1);};
   $('play').onclick=()=>{if(!playing&&session.stepNumber===session.max)session.seek(1);setPlaying(!playing);paint();};
   $('back').onclick=()=>seek(session.stepNumber-1);$('next').onclick=()=>seek(session.stepNumber+1);
-  $('timeline').oninput=()=>seek(Number($('timeline').value));$('view').onchange=paint;$('pair').onchange=paint;
+  $('timeline').oninput=()=>seek(Number($('timeline').value));const matchBackgroundControls=()=>{if($('view').value==='backgrounds'){edit.value=$('pair').value;edit.onchange();}paint();};
+  $('view').onchange=matchBackgroundControls;$('pair').onchange=matchBackgroundControls;
   $('speed').onchange=()=>{speed=Number($('speed').value);};
   for(const btn of doc.querySelectorAll('[data-preset]'))btn.onclick=()=>{
     const preset={subtle:[30,85,65,8],balanced:[70,100,100,25],intense:[95,125,135,50]}[btn.dataset.preset];
     ['energy','lines','surfaces','halo'].forEach((k,i)=>setValue(k,preset[i]));changed();
   };
   $('reset').onclick=()=>{for(const k of editTargets())working[k]={...STUDY_DEFAULTS};changed();};
-  edit.onchange=()=>{syncControls();$('edit-hint').textContent=edit.value==='all'?'Controls show A; changing a value applies it to all three.':'Changes apply only to '+edit.value+'; compare on the same frame.';};
+  edit.onchange=()=>{if($('view').value==='backgrounds'&&edit.value!=='all')$('pair').value=edit.value;syncControls();$('edit-hint').textContent=edit.value==='all'?'Controls show A; changing a value applies it to all three.':'Changes apply only to '+edit.value+'; compare on the same frame.';paint();};
   function sendJSON(value,message){json.value=JSON.stringify(value,null,2);json.focus();json.select();status.textContent=message;}
   $('export-one').onclick=()=>{const k=$('export-look').value;sendJSON(parseStudyPreset({version:1,look:k,options:working[k]}),'Copy this '+k+' preset into the playable candidate.');};
   $('export-all').onclick=()=>sendJSON(studyPresetPack(working),'All three presets generated. Copy this JSON to keep or hand off your selections.');
@@ -133,11 +140,14 @@ export function startReduxStudy(data,win){
       changed();
     }catch(e){status.textContent=e.message;}
   };
-  $('link').onclick=()=>{const url=new URL(win.location.href);url.searchParams.set('seq',name);url.searchParams.set('step',session.stepNumber);$('address').value=url.href;$('address').hidden=false;$('address').select();};
+  $('link').onclick=()=>{const url=new URL(win.location.href);url.searchParams.set('seq',name);url.searchParams.set('step',session.stepNumber);url.searchParams.set('view',$('view').value);url.searchParams.set('pair',$('pair').value);$('address').value=url.href;$('address').hidden=false;$('address').select();};
   function loop(now){
     if(playing){if(prior)acc+=Math.min(now-prior,175)*speed;prior=now;let drew=false;while(acc>=1000/20.05){acc-=1000/20.05;session.advance();drew=true;if(session.stepNumber>=session.max){setPlaying(false);break;}}if(drew)paint();}
     win.requestAnimationFrame(loop);
   }
   const initial=params.has('step')?Number(params.get('step')):name==='d130-capture'?40:1;
+  if([...$('view').options].some(o=>o.value===params.get('view')))$('view').value=params.get('view');
+  if(Object.hasOwn(STUDY_LOOKS,params.get('pair')))$('pair').value=params.get('pair');
+  if($('view').value==='backgrounds'){edit.value=$('pair').value;edit.onchange();}
   seek(Number.isFinite(initial)?initial:1);win.requestAnimationFrame(loop);
 }

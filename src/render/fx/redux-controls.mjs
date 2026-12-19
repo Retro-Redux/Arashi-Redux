@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import { STUDY_DEFAULTS, STUDY_LOOKS } from './redux-study.mjs';
+import { STUDY_BACKGROUNDS } from './redux-backgrounds.mjs';
 export const STUDY_SECTIONS=[
+  ['Backgrounds',[
+    ['background','Backdrop',STUDY_BACKGROUNDS],['backgroundStrength','Background strength',0,100],['backgroundMotion','Background drift',0,100],['backgroundDetail','Star density',0,100],
+  ]],
   ['Intensity',[
     ['energy','Effect intensity',0,150],['lines','Line weight',70,170],['surfaces','Surface strength',0,160],['halo','Tight halo',0,100],
   ]],
@@ -30,8 +34,7 @@ export const STUDY_SECTIONS=[
   ['Transitions',[
     ['transitionStars','Transition stars',[['streaks','Spectral streaks'],['points','Luminous points']]],['starStreak','Travel streak length',0,100],
   ]],
-  ['Background & HUD',[
-    ['background','Background',[['black','Black'],['depth','Subtle depth'],['stars','Sparse stars']]],['backgroundStrength','Background strength',0,100],
+  ['HUD',[
     ['hud','HUD treatment',[['original','Minimal vector · readable'],['bright','Crisp bold'],['instrumented','Minimal + superzapper state']]],['scoreFeedback','Score / extra ship feedback',[['off','Off'],['on','Actual points + extra ship']]],['reduced','Reduced motion / no added flashes'],
   ]],
   ['Archived approved effects',[

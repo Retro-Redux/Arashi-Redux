@@ -36,3 +36,17 @@ In the replay lab choose **Edit controls for**: All three (linked), or A, B or C
 
 ### Validation
 20 targeted Node tests pass, including shared material contrast and stable level tint, independent preset round-trip/migration and rejection of malformed packs, original game state/replay parity and the steering regression. 2,715 offscreen native 2D render cases including optional instrumented HUD/score feedback; 182 Classic pixel comparisons remained identical. All five generated pages match source, and the M5/M3C/M6A artifact hashes are unchanged. [Frame sheet](evidence/m6-consistency/frame-sheet.png) shows real level 1 firing, level 40 density, demo 131 strong superzap and demo 129 travel frames, same frame across each style. No full repository suite, real Safari, physical hardware or manual play-feel test. The original first-paused-frame-after-resume presentation limitation remains. The rebindable live toggle and final production settings are deliberately **not** implemented in this pass.
+
+## Redux background study
+Five selectable backdrops for A/B/C, independent of their material treatments:
+- Black: untouched default, no additional layer.
+- Atmospheric horizon (formerly Subtle depth): a curved atmospheric limb and dark planetary shadow.
+- Deep-space starfield (formerly Starfield): genuine pinpoints at three apparent depths against black, not the old depth wash with nearly invisible stars.
+- Nebula clouds: two seeded, domain-warped wisps with a dark central region and sparse stars.
+- Ion aurora: soft paired sheets of ion light, with restrained edge folds.
+
+In the replay lab select **View → Background comparison**, then A, B or C. Five panels show the exact same real replay frame and chosen style, overriding only the backdrop. **Use for A/B/C** assigns a backdrop to that style's draft without changing the others. The first DevTools section adjusts background strength (45% starting value), drift (35%) and density of background stars (65%). Black and zero strength add no backdrop; zero drift, reduced motion or disabled decorative motion freeze background movement. The original depth and stars preset keys continue to load, now with the revised renderings. Older exports acquire the new control defaults. Black, all gameplay effects, control direction and the three provisional look presets otherwise remain unchanged.
+
+The backdrop is rendered before field/actor strokes in actual gameplay, transitions and matched-material shell screens. Real transition stars are still drawn separately and the original shell selection bypasses the new layer. Textures are deterministic, cached, palette-specific and centrally attenuated; every texture channel is capped at 105. Star dots are brighter but small and dimmed toward the middle. No new flash, impact ring, external assets, simulation methods or network dependency. This is visual design exploration, not a photosensitivity certification.
+
+23 targeted Node tests passed. Native Canvas QA covered 630 real replay renders (all seven sequences, six frames, all 15 style/backdrop pairs), confirmed identical simulation snapshots and traces, distinct backgrounds within each treatment, freezing under reduced motion, and black at zero strength. All five pages rebuild; M5 and the two older lab artifacts are unchanged by Git blob hash. [Background comparison sheet](evidence/m6-backgrounds/background-sheet.jpg) is drawn from the same real level-1 frame at starting strengths. No physical-device testing, manual play-through, full repository suite or Safari testing in this pass.
