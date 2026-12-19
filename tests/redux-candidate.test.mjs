@@ -10,7 +10,7 @@ import {InputState,MOUSE_MODES} from '../src/app/input.mjs';
 import {defaultSettings} from '../src/shell/records.mjs';
 import {STUDY_DEFAULTS,studyPlayerModel,studyEnemyModel,studyStep} from '../src/render/fx/redux-study.mjs';
 import {M6A_SEQUENCES} from '../src/lab/m6a-scenes.mjs';
-import {build} from '../tools/build.mjs';
+import {build,ARCHIVED} from '../tools/build.mjs';
 import {createHash} from 'node:crypto';
 const data=JSON.parse(readFileSync(new URL('../src/data/arashi-data.json',import.meta.url)));
 test('candidate isolated storage cannot read, overwrite, or remove existing preview records',()=>{
@@ -64,12 +64,17 @@ test('player/plasma geometry, projected fly spikes, real strong zap and player d
  const trace=studyStep({game:g,step:()=>g.flySpikes(4)});assert(trace.spikeLines.length>0);
  for(const sp of trace.spikeLines)assert.deepEqual([...sp.base,...sp.tip,sp.color],g.dl.lines.slice(sp.start,sp.start+5));
 });
-test('production pages match their pinned rename-only rebuilds; both M6 generated pages match source',()=>{
- const expected={'dist/index.html':'170eaf298d6842bdcd877f7f7bc8e8a671fbd6fa','dist/visual-lab.html':'a7441a1a40ead83302101c21fa0f6f2878225a33','dist/m6a-lab.html':'f8f8d0e15f4bee469af93f28c3e2d3bfba8271e4'};
+// M6B: the game (dist/index.html) is now the M6B build, pinned in docs/M6B_PRODUCTION_REDUX.md
+// (tests/m6b.test.mjs). The review candidate page is archived as built at bea9240 (tools/build.mjs).
+test('labs match their pinned rename-only rebuilds; the study matches source; the review candidate is the archived bea9240 build',()=>{
+ const expected={'dist/visual-lab.html':'a7441a1a40ead83302101c21fa0f6f2878225a33','dist/m6a-lab.html':'f8f8d0e15f4bee469af93f28c3e2d3bfba8271e4'};
  for(const [name,sha] of Object.entries(expected)){
   const s=Buffer.from(build(name));assert.equal(createHash('sha1').update('blob '+s.length+'\0').update(s).digest('hex'),sha);
  }
- for(const name of ['dist/redux-study.html','dist/redux-candidate.html'])assert.equal(build(name),readFileSync(new URL('../'+name,import.meta.url),'utf8'));
+ assert.equal(build('dist/redux-study.html'),readFileSync(new URL('../dist/redux-study.html',import.meta.url),'utf8'));
+ const archived=readFileSync(new URL('../dist/redux-candidate.html',import.meta.url));
+ assert.equal(createHash('sha256').update(archived).digest('hex'),ARCHIVED['dist/redux-candidate.html'].sha256);
+ assert.equal(createHash('sha1').update('blob '+archived.length+'\0').update(archived).digest('hex'),'052b05449afad5ff4af9e68fcaeb596847512bfc');
 });
 
 test('review direction correction reaches old and fresh settings once; intentional later choices persist',()=>{
@@ -108,7 +113,7 @@ test('review defaults move the actual projected player left and right at the lev
  }
 });
 test('review-only shell includes corrected reset, stable menu directions, and explicit direction labels',()=>{
- const html=build('dist/redux-candidate.html');
+ const html=readFileSync(new URL('../dist/redux-candidate.html',import.meta.url),'utf8');
  assert(html.includes('...CANDIDATE_DIRECTIONS, sensitivity: 4'));
  assert(html.includes('active, bound, reverseKeys: false'));
  assert(html.includes('focused, reverseKeys: false'));
