@@ -3,7 +3,7 @@ import { STUDY_DEFAULTS, STUDY_LOOKS } from './redux-study.mjs';
 import { STUDY_BACKGROUNDS } from './redux-backgrounds.mjs';
 export const STUDY_SECTIONS=[
   ['Backgrounds',[
-    ['background','Backdrop',STUDY_BACKGROUNDS],['backgroundStrength','Background strength',0,100],['backgroundMotion','Background drift',0,100],['backgroundDetail','Star density',0,100],
+    ['background','Backdrop',STUDY_BACKGROUNDS],['backgroundStrength','Background strength',0,100],['backgroundMotion','Background motion',0,100],['backgroundDetail','Star density',0,100],
   ]],
   ['Intensity',[
     ['energy','Effect intensity',0,150],['lines','Line weight',70,170],['surfaces','Surface strength',0,160],['halo','Tight halo',0,100],

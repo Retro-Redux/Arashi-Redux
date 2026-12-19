@@ -195,3 +195,52 @@ test('background starfield is independently adjustable, deterministic and freeze
   assert.deepEqual(draw({background:'stars',reduced:true},100),draw({background:'stars',reduced:true},500));
   assert.deepEqual(draw({background:'stars',motion:false},100),draw({background:'stars',motion:false},500));
 });
+
+test('animated horizon, nebula and aurora have distinct bounded, cyclic phase samples',async()=>{
+  const {studyBackdropSample}=await import('../src/render/fx/redux-backgrounds.mjs');
+  for(const style of ['A','B','C'])for(const kind of ['depth','nebula','aurora']){
+    const signatures=new Set();
+    for(const phase of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+      const pixels=[];
+      for(let y=-1;y<=1;y+=.125)for(let x=-1;x<=1;x+=.125){
+        const color=studyBackdropSample(kind,style,x,y,phase);
+        assert(color.every(c=>Number.isFinite(c)&&c>=0&&c<=105));
+        const repeat=studyBackdropSample(kind,style,x,y,phase+2*Math.PI);
+        assert(color.every((c,i)=>Math.abs(c-repeat[i])<1e-8));
+        pixels.push(color.map(Math.round));
+      }
+      signatures.add(JSON.stringify(pixels));
+    }
+    assert.equal(signatures.size,4,kind+' '+style);
+  }
+});
+test('background morphs use cached phase textures, stable opacity and motion accessibility overrides',async()=>{
+  const {drawStudyBackground}=await import('../src/render/fx/redux-backgrounds.mjs');
+  let created=0;
+  const doc={createElement(){
+    const id=++created;
+    return {id,width:0,height:0,getContext(){return {
+      createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){},
+    };}};
+  }};
+  for(const background of ['depth','nebula','aurora']){
+    const draw=(frame,opts={})=>{
+      const calls=[],ctx={canvas:{ownerDocument:doc},save(){},restore(){},globalAlpha:1,
+        drawImage(texture,...rect){calls.push({id:texture.id,alpha:this.globalAlpha,rect});}};
+      drawStudyBackground(ctx,'A',{...STUDY_DEFAULTS,background,backgroundDetail:0,...opts},{frame});
+      return calls;
+    };
+    const before=created,initial=draw(0);
+    assert.equal(created-before,4);
+    assert.equal(initial.length,1);
+    assert.deepEqual(draw(999,{reduced:true}),initial);
+    assert.deepEqual(draw(888,{motion:false}),initial);
+    assert.deepEqual(draw(777,{backgroundMotion:0}),initial);
+    assert.deepEqual(draw(777,{backgroundStrength:0}),[]);
+    const active=draw(175);
+    assert.equal(active.length,2);
+    assert.notDeepEqual(active,initial);
+    assert(Math.abs(active[0].alpha*(1-active[1].alpha)+active[1].alpha-Math.sqrt(.45))<1e-10);
+    assert.equal(created-before,4,'no per-frame texture generation');
+  }
+});
