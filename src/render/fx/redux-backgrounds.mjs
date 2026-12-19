@@ -6,7 +6,6 @@ import { STUDY_MATERIALS, studyBlend } from './redux-materials.mjs';
 
 export const STUDY_BACKGROUNDS=[
   ['black','Black'],
-  ['depth','Atmospheric horizon'],
   ['stars','Deep-space starfield'],
   ['nebula','Nebula clouds'],
   ['aurora','Ion aurora'],
@@ -60,23 +59,8 @@ function bgStage(x,y){return .48+.52*bgSmooth(.16,1.12,Math.hypot(x*.87,y*.86));
 function bgTint(p,base,cool,warm,highlight,out,i=0){
   for(let k=0;k<3;k++)out[i+k]=Math.min(105,Math.max(0,base[k]+p.cool[k]*cool+p.warm[k]*warm+p.highlight[k]*highlight));
 }
-const bgDepthBase=[2,3,8],bgCloudBase=[1,2,5],bgAuroraBase=[1,3,7];
+const bgCloudBase=[1,2,5],bgAuroraBase=[1,3,7];
 function bgSample(kind,p,x,y,t,stage,out,i=0){
-  if(kind==='depth'){
-    // The planet stays still. Broad travelling illumination and two softer
-    // atmospheric bands follow its actual curved limb, not the whole screen.
-    const dx=(x+.72)/1.86,dy=(y-1.46)/1.44;
-    const h=Math.sqrt(dx*dx+dy*dy)-1.12;
-    const wave=.018*Math.sin(x*4.4-t*1.35);
-    const drift=.5+.5*Math.sin(x*5.8-t*1.7+.8*Math.sin(x*2.3-t*.34));
-    const eddy=.5+.5*Math.sin(x*2.8-t*.95+1.3);
-    const glow=bgGauss(h-wave,.16),edge=bgGauss(h-.014-wave,.045);
-    const outer=bgGauss(h-.094-wave*.8,.034),shadow=bgSmooth(-.22,-.01,h);
-    const sky=bgGauss(x-.72+.23*Math.sin(t*.37),1.2)*bgGauss(y+.67,.54);
-    bgTint(p,bgDepthBase,(.035+.17*glow*shadow+(.12+.22*drift)*edge+.075*outer*eddy)*stage,
-      (.021+.105*sky+.055*outer*drift)*stage,(.045+.07*eddy)*edge*stage,out,i);
-    return;
-  }
   if(kind==='nebula'){
     // Independent advected density fields, with a travelling turbulence field
     // warping the sampling coordinates. The cloud shapes themselves translate,

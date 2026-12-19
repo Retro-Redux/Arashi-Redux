@@ -48,7 +48,10 @@ export function parseStudyPreset(input){
   const obj=typeof input==='string'?JSON.parse(input):input;
   if(!obj||obj.version!==1||!['classic','legacy',...Object.keys(STUDY_LOOKS)].includes(obj.look)||!obj.options||typeof obj.options!=='object'||Array.isArray(obj.options))throw Error('Expected a version 1 Redux review preset.');
   const options={...STUDY_DEFAULTS},specs=STUDY_SECTIONS.flatMap(([,items])=>items);
-  for(const [key,value] of Object.entries(obj.options)){
+  for(const [key,rawValue] of Object.entries(obj.options)){
+    // Retired review backdrop: preserve the rest of a saved/imported preset
+    // (including the other two looks), using the owner-approved black fallback.
+    const value=key==='background'&&rawValue==='depth'?'black':rawValue;
     const spec=specs.find(s=>s[0]===key);if(!spec)throw Error('Unknown setting: '+key);
     const [,label,from,to]=spec;
     if(Array.isArray(from)?!from.some(([v])=>v===value):typeof from==='number'?typeof value!=='number'||!Number.isFinite(value)||value<from||value>to:typeof value!=='boolean')throw Error('Invalid '+label+'.');

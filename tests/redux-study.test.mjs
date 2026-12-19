@@ -150,7 +150,7 @@ test('Redux background choices remain independent of the look and old presets',a
   const {STUDY_BACKGROUNDS}=await import('../src/render/fx/redux-backgrounds.mjs');
   const {parseStudyPreset}=await import('../src/render/fx/redux-controls.mjs');
   assert.equal(STUDY_DEFAULTS.background,'black');
-  assert.deepEqual(STUDY_BACKGROUNDS.map(([k])=>k),['black','depth','stars','nebula','aurora']);
+  assert.deepEqual(STUDY_BACKGROUNDS.map(([k])=>k),['black','stars','nebula','aurora']);
   for(const [background] of STUDY_BACKGROUNDS)for(const look of ['A','B','C']){
     const preset=parseStudyPreset({version:1,look,options:{background}});
     assert.equal(preset.options.background,background);
@@ -163,7 +163,7 @@ test('Redux background choices remain independent of the look and old presets',a
 test('procedural background samples are deterministic, capped and materially distinct',async()=>{
   const {studyBackdropSample}=await import('../src/render/fx/redux-backgrounds.mjs');
   const signatures=new Set();
-  for(const kind of ['depth','nebula','aurora'])for(const style of ['A','B','C']){
+  for(const kind of ['nebula','aurora'])for(const style of ['A','B','C']){
     const values=[];
     for(let y=-1;y<=1;y+=.1)for(let x=-1;x<=1;x+=.1){
       const value=studyBackdropSample(kind,style,x,y);
@@ -174,8 +174,8 @@ test('procedural background samples are deterministic, capped and materially dis
     assert(new Set(values.map(v=>v.join(','))).size>40);
     signatures.add(JSON.stringify(values));
   }
-  assert.equal(signatures.size,9);
-  for(const kind of ['black','stars','unknown'])assert.deepEqual(studyBackdropSample(kind,'A',0,0),[0,0,0]);
+  assert.equal(signatures.size,6);
+  for(const kind of ['black','stars','depth','unknown'])assert.deepEqual(studyBackdropSample(kind,'A',0,0),[0,0,0]);
 });
 test('background starfield is independently adjustable, deterministic and freezes with reduced motion',async()=>{
   const {drawStudyBackground}=await import('../src/render/fx/redux-backgrounds.mjs');
@@ -185,6 +185,7 @@ test('background starfield is independently adjustable, deterministic and freeze
     return calls;
   };
   assert.deepEqual(draw({background:'black'},100),[]);
+  assert.deepEqual(draw({background:'depth'},100),[]);
   assert.deepEqual(draw({background:'stars',backgroundStrength:0},100),[]);
   assert.deepEqual(draw({background:'stars',backgroundDetail:0},100),[]);
   const stars=draw({background:'stars'},100);
@@ -199,7 +200,7 @@ test('background starfield is independently adjustable, deterministic and freeze
 test('continuous atmospheric flow is bounded, smooth per step and visible within four seconds',async()=>{
   const {studyBackdropSample}=await import('../src/render/fx/redux-backgrounds.mjs');
   const lum=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722;
-  for(const style of ['A','B','C'])for(const kind of ['depth','nebula','aurora']){
+  for(const style of ['A','B','C'])for(const kind of ['nebula','aurora']){
     let changed=0,total=0,adjacent=0;
     for(let y=-1;y<=1;y+=.08)for(let x=-1;x<=1;x+=.08){
       // 35% motion: four seconds of ordinary game time equals 1.4 motion seconds.
@@ -210,7 +211,7 @@ test('continuous atmospheric flow is bounded, smooth per step and visible within
       if(Math.abs(lum(start)-lum(later))*Math.sqrt(.45)>=2)changed++;
       adjacent+=Math.abs(lum(next)-lum(later));total++;
     }
-    assert(changed/total>(kind==='depth'?.05:.25),kind+' '+style+' four-second visible change');
+    assert(changed/total>.25,kind+' '+style+' four-second visible change');
     assert(adjacent/total<1,kind+' '+style+' adjacent frames change gently');
     // Advect long enough to cross the noise-tile boundaries; no NaNs or unbounded values.
     assert(studyBackdropSample(kind,style,.3,-.7,10000).every(c=>Number.isFinite(c)&&c>=0&&c<=105));
@@ -227,7 +228,7 @@ test('flow textures reuse a single buffer, redraw at changed time, and freeze wi
     });
     return canvas;
   }};
-  for(const background of ['depth','nebula','aurora']){
+  for(const background of ['nebula','aurora']){
     const draw=(frame,opts={})=>{
       const calls=[],ctx={canvas:{ownerDocument:doc},save(){},restore(){},globalAlpha:1,
         drawImage(texture,...rect){calls.push({id:texture.id,checksum:texture.checksum,alpha:this.globalAlpha,rect});}};
@@ -297,6 +298,7 @@ test('background-only lab preview advances visual time but never advances its he
     startReduxStudy(data,win);
     const preview=elements.get('bg-preview'),play=elements.get('play');
     assert.equal(preview['aria-pressed'],'true');
+    assert.deepEqual(elements.get('views').children.filter(n=>!n.hidden).map(n=>n.dataset.look),['bg-black','bg-stars','bg-nebula','bg-aurora']);
     const held=calls.at(-1);
     assert.equal(held.step,175);assert.equal(held.backgroundFrame,held.frame);
     raf(1000);raf(1051);raf(1102);
@@ -315,4 +317,21 @@ test('background-only lab preview advances visual time but never advances its he
     assert.equal(calls.at(-1).backgroundFrame,undefined);
     elements.get('link').onclick();assert(!elements.get('address').value.includes('animate='));
   }finally{ReduxStudySession.prototype.draw=realDraw;}
+});
+
+test('retired Horizon values migrate without discarding other review settings',async()=>{
+  const {parseStudyPreset,parseStudyPack,studyWorkingPresets,studyPresetPack}=await import('../src/render/fx/redux-controls.mjs');
+  const {candidateWorkingPresets}=await import('../src/app/redux-candidate.mjs');
+  const old={version:1,look:'B',options:{background:'depth',backgroundStrength:68,activity:43}};
+  const migrated=parseStudyPreset(old);
+  assert.equal(migrated.options.background,'black');
+  assert.equal(migrated.options.backgroundStrength,68);assert.equal(migrated.options.activity,43);
+  assert.equal(old.options.background,'depth');
+  const w=studyWorkingPresets();w.A.background='nebula';w.C.background='aurora';w.B.activity=43;
+  const prior=studyPresetPack(w);prior.presets.B.options.background='depth';
+  const result=parseStudyPack(prior);
+  assert.deepEqual(result,w);
+  assert.deepEqual(candidateWorkingPresets({...prior,look:'B'}),{look:'B',working:w});
+  assert.equal(studyPresetPack(result).presets.B.options.background,'black');
+  assert.throws(()=>parseStudyPreset({...old,options:{background:'not-a-backdrop'}}));
 });
