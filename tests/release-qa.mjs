@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { muteLaunch, muteScript } from './mute.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
@@ -47,13 +48,14 @@ const fileBase = 'file://' + (root + 'dist/').split('/').map(encodeURIComponent)
 // Safari and WebKit Tab only between fields and lists unless the system setting is on; Option+Tab
 // reaches every control.
 const TAB = engine === 'webkit' ? 'Alt+Tab' : 'Tab';
-const browser = engine === 'chrome' ? await playwright.chromium.launch({ channel: 'chrome' }) : await playwright[engine].launch();
+const browser = engine === 'chrome' ? await playwright.chromium.launch(muteLaunch('chrome', { channel: 'chrome' })) : await playwright[engine].launch(muteLaunch(engine));
 const version = browser.version();
 const problems = [], results = [];
 let failed = 0;
 const record = (area, check, pass, detail = '') => { results.push({ area, check, result: pass === null ? 'info' : pass ? 'pass' : 'FAIL', detail }); if (pass === false) failed++; };
 async function open(url, vp = { width: 1280, height: 800 }, init = null) {
   const ctx = await browser.newContext({ viewport: vp });
+  await ctx.addInitScript(muteScript);               // silent (tests/mute.mjs)
   const page = await ctx.newPage();
   if (init) await page.addInitScript(init);
   page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('willReadFrequently')) problems.push(`${url} ${m.type()}: ${m.text()}`); });
@@ -84,6 +86,9 @@ const SIZES = [[1920, 1080, 'desktop'], [1440, 900, 'laptop'], [1366, 768, 'smal
   [768, 1024, 'tablet portrait'], [390, 844, 'phone portrait'], [844, 390, 'phone landscape'], [360, 640, 'small phone']];
 for (const [w, h, kind] of SIZES) {
   const { ctx, page } = await open(http + 'index.html', { width: w, height: h });
+  // M6B: the page opens on the main menu; the options window is its Settings.
+  const menuFits = await page.evaluate(() => { const r = document.getElementById('screen').getBoundingClientRect(); return window.__arashi.mode === 'MainMenu' && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1; });
+  await page.evaluate(() => window.__arashi.openSettings());
   const m = await page.evaluate(() => {
     const p = document.getElementById('panel'), pr = document.getElementById('primary').getBoundingClientRect();
     const wide = [...p.querySelectorAll('select, button, input, label, table, li')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).length;
@@ -93,9 +98,9 @@ for (const [w, h, kind] of SIZES) {
   await page.waitForTimeout(300);
   const c = await page.evaluate(() => { const r = document.getElementById('screen').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inView: r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
   if (outDir) await page.screenshot({ path: `${outDir}/${engine}-play-${w}x${h}.png` });
-  await page.evaluate(() => window.__arashi.pause('QA', 'user'));
+  await page.evaluate(() => window.__arashi.openSettings());
   if (outDir) await page.screenshot({ path: `${outDir}/${engine}-panel-${w}x${h}.png` });
-  record('layout', `${w}×${h} (${kind}): nothing wider than the window, Start visible, playfield in view`, m.hScroll <= 0 && m.wide === 0 && m.startShown && c.inView,
+  record('layout', `${w}×${h} (${kind}): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view`, menuFits && m.hScroll <= 0 && m.wide === 0 && m.startShown && c.inView,
     `options window scrolls ${m.scroll} px; playfield ${c.w}×${c.h}`);
   await ctx.close();
 }
@@ -104,6 +109,7 @@ for (const [w, h, kind] of SIZES) {
 {
   const { ctx, page } = await open(http + 'index.html', { width: 1440, height: 900 });
   const out = [];
+  await page.evaluate(() => window.__arashi.openSettings());
   await page.focus('#primary');
   for (let i = 0; i < 151; i++) {
     await page.keyboard.press(i === 0 ? 'Shift+' + TAB : TAB);
@@ -142,11 +148,13 @@ for (const [w, h, kind] of SIZES) {
   await p2.evaluate((t) => localStorage.setItem('arashi-redux.suspend.v1.arcade', t), stored);
   await p2.reload();
   await p2.waitForFunction(() => !!window.__arashi);
-  const listed = await p2.evaluate(() => ({ text: document.getElementById('suspend-list').textContent, can: !document.getElementById('resume-arcade').disabled }));
-  await p2.evaluate(() => document.getElementById('resume-arcade').click());
+  const listed = await p2.evaluate(() => ({ text: document.getElementById('suspend-list').textContent, can: !document.getElementById('resume-arcade').disabled && window.__arashi.mainMenu.rows.includes('resume') }));
+  // M6B: from the main menu's Resume suspended run row (Start game, Mode, Resume…).
+  await p2.keyboard.press('ArrowDown'); await p2.keyboard.press('ArrowDown');
+  await p2.keyboard.press('Enter');
   await p2.waitForFunction(() => !window.__arashi.suspendBusy && window.__arashi.mode === 'paused', null, { timeout: 30000 });
   const after = await p2.evaluate(() => ({ hash: window.__arashi.stateHash(), steps: window.__arashi.replay.steps.length, level: window.__arashi.game.level.lvNumber, slot: localStorage.getItem('arashi-redux.suspend.v1.arcade') }));
-  record('suspend', 'a run suspended by the accepted M4B build (5befa58) is listed and resumes in this build to the same state', !!stored && listed.can && after.hash === before.hash && after.steps === before.steps && after.slot === null,
+  record('suspend', 'a run suspended by the accepted M4B build (5befa58) is offered on the main menu and resumes in this build to the same state', !!stored && listed.can && after.hash === before.hash && after.steps === before.steps && after.slot === null,
     `level ${before.level}, ${before.steps} steps, state ${before.hash} → ${after.hash}`);
   await ctx2.close();
 }

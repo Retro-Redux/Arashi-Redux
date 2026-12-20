@@ -1,12 +1,9 @@
 M6B verification, 2026-12-19, macOS 12.7, Node 20.20.2 (build also checked with Node 24.21.0)
-Final build (with the vector pause menu):
-node --test tests/ (ARASHI_UPSTREAM = pulkomandy/Arashi 9478ac6): 289 tests, 289 pass, 0 fail, 0 skipped
+Final build (main menu + vector pause menu); all browser runs muted (tests/mute.mjs):
+node --test tests/ (ARASHI_UPSTREAM = pulkomandy/Arashi 9478ac6): 291 tests, 291 pass, 0 fail, 0 skipped
 node tools/build.mjs --check: 4 pages match sources, 2 archived pages match hashes
-browser-smoke chrome 150.0.7871.125: 252 checks passed; console problems: none
-browser-smoke firefox 148.0.2: 250 checks passed; pointer capture granted; console problems: none
-browser-smoke webkit 17.4 (Playwright 1.45.3): 250 checks passed; mouse steering not verifiable (no movementX)
-release-qa chrome / firefox / webkit: 14 pass, 0 fail each
-safari-check (Safari 17.6): screen locked, window hidden: 3 load-time checks passed, play not checked
-Build before the pause menu (game e40e34d5):
-safari-check (Safari 17.6): 15 checks passed, then "Escape pauses" timed out with pointer lock granted;
-  the pre-M6B build bea9240 fails the same check identically (pre-existing)
+browser-smoke chrome 150.0.7871.125: 257 checks passed; console problems: none
+browser-smoke firefox 148.0.2: 255 checks passed; pointer capture granted; console problems: none
+browser-smoke webkit 17.4 (Playwright 1.45.3): 255 checks passed; mouse steering not verifiable (no movementX)
+release-qa chrome / firefox / webkit: 14 pass, 0 fail each (M4B-suspended run resumed from the main menu row)
+Real Safari: not checked (owner ruling 2026-12-19)

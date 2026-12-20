@@ -11,10 +11,17 @@
 import { textLines } from '../render/segments.mjs';
 
 export const MENU_SCALE = 3;                        // segment scale: characters 12 px apart, 16 px tall
-const STEP = MENU_SCALE * 3 + 3, ROW = 24, TOP = 128, LABEL_X = 130, VALUE_X = 340;
+const STEP = MENU_SCALE * 3 + 3, ROW = 24;
 
 export class PauseMenu {
-  constructor(rows) { this.rows = rows; this.index = 0; this.message = ''; this.hint = ''; }
+  // place: { title ('PAUSED', or null for none), top (first row's baseline), labelX, valueX }. The main
+  // menu uses the same rows and lettering, lower down under the logo, without a title.
+  constructor(rows, { title = 'PAUSED', top = 128, labelX = 130, valueX = 340 } = {}) {
+    this.rows = rows; this.index = 0; this.message = ''; this.hint = '';
+    this.title = title; this.top = top; this.labelX = labelX; this.valueX = valueX;
+  }
+  // Replace the rows (a row may come and go), keeping the selected row where it still exists.
+  setRows(rows) { const id = this.row && this.row.id; this.rows = rows; const i = rows.findIndex((r) => r.id === id); this.index = i < 0 ? 0 : i; }
 
   open(message = '') { this.index = 0; this.message = message; }
   get row() { return this.rows[this.index]; }
@@ -55,7 +62,8 @@ export class PauseMenu {
   // message or hint; the text's lines come from textLines (lines()).
   layout() {
     const texts = [], rows = [];
-    texts.push({ text: 'PAUSED', x: centred('PAUSED', MENU_SCALE + 1), y: 92, scale: MENU_SCALE + 1, role: 'title' });
+    const TOP = this.top, LABEL_X = this.labelX, VALUE_X = this.valueX;
+    if (this.title) texts.push({ text: this.title, x: centred(this.title, MENU_SCALE + 1), y: TOP - 36, scale: MENU_SCALE + 1, role: 'title' });
     this.rows.forEach((row, i) => {
       const y = TOP + i * ROW, sel = i === this.index, off = !!(row.disabled && row.disabled());
       const role = off ? 'disabled' : sel ? 'selected' : 'label';

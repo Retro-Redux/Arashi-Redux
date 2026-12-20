@@ -29,57 +29,57 @@
   },
   {
    "area": "layout",
-   "check": "1920×1080 (desktop): nothing wider than the window, Start visible, playfield in view",
+   "check": "1920×1080 (desktop): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
    "detail": "options window scrolls 0 px; playfield 1350×1012"
   },
   {
    "area": "layout",
-   "check": "1440×900 (laptop): nothing wider than the window, Start visible, playfield in view",
+   "check": "1440×900 (laptop): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
    "detail": "options window scrolls 0 px; playfield 1110×832"
   },
   {
    "area": "layout",
-   "check": "1366×768 (small laptop): nothing wider than the window, Start visible, playfield in view",
+   "check": "1366×768 (small laptop): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
-   "detail": "options window scrolls 146 px; playfield 934×700"
+   "detail": "options window scrolls 124 px; playfield 934×700"
   },
   {
    "area": "layout",
-   "check": "1280×800 (small laptop): nothing wider than the window, Start visible, playfield in view",
+   "check": "1280×800 (small laptop): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
-   "detail": "options window scrolls 157 px; playfield 977×732"
+   "detail": "options window scrolls 136 px; playfield 977×732"
   },
   {
    "area": "layout",
-   "check": "1024×768 (tablet landscape): nothing wider than the window, Start visible, playfield in view",
+   "check": "1024×768 (tablet landscape): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
-   "detail": "options window scrolls 422 px; playfield 934×700"
+   "detail": "options window scrolls 401 px; playfield 934×700"
   },
   {
    "area": "layout",
-   "check": "768×1024 (tablet portrait): nothing wider than the window, Start visible, playfield in view",
+   "check": "768×1024 (tablet portrait): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
-   "detail": "options window scrolls 595 px; playfield 768×576"
+   "detail": "options window scrolls 551 px; playfield 768×576"
   },
   {
    "area": "layout",
-   "check": "390×844 (phone portrait): nothing wider than the window, Start visible, playfield in view",
+   "check": "390×844 (phone portrait): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
-   "detail": "options window scrolls 2283 px; playfield 390×293"
+   "detail": "options window scrolls 2218 px; playfield 390×293"
   },
   {
    "area": "layout",
-   "check": "844×390 (phone landscape): nothing wider than the window, Start visible, playfield in view",
+   "check": "844×390 (phone landscape): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
-   "detail": "options window scrolls 1152 px; playfield 430×322"
+   "detail": "options window scrolls 1109 px; playfield 430×322"
   },
   {
    "area": "layout",
-   "check": "360×640 (small phone): nothing wider than the window, Start visible, playfield in view",
+   "check": "360×640 (small phone): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view",
    "result": "pass",
-   "detail": "options window scrolls 2560 px; playfield 360×270"
+   "detail": "options window scrolls 2494 px; playfield 360×270"
   },
   {
    "area": "keyboard",
@@ -95,9 +95,9 @@
   },
   {
    "area": "suspend",
-   "check": "a run suspended by the accepted M4B build (5befa58) is listed and resumes in this build to the same state",
+   "check": "a run suspended by the accepted M4B build (5befa58) is offered on the main menu and resumes in this build to the same state",
    "result": "pass",
-   "detail": "level 1, 113 steps, state 52fdb474ddeeed55 → 52fdb474ddeeed55"
+   "detail": "level 1, 113 steps, state a70e96f13b144ab9 → a70e96f13b144ab9"
   },
   {
    "area": "console",

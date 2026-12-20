@@ -316,3 +316,55 @@ test('M6B pause menu drawing: over the paused frame in Classic or the appearance
   assert.ok(!c.log.some((x) => x[0] === 'set' && x[1] === 'strokeStyle' && /0\.160\)/.test(x[2])), 'reduced motion: no halo');
   assert.equal(state(g), before, 'drawing the menu changes nothing in the game');
 });
+
+test('M6B main menu: logo sweep, REDUX a second after it, demo after 10 idle seconds, any input ends it', async () => {
+  const { MainMenu, MENU_IDLE_STEPS, REDUX_DELAY_STEPS, LOGO_LIFT } = await import('../src/shell/mainmenu.mjs');
+  const { TitleBrand } = await import('../src/shell/brand.mjs');
+  assert.deepEqual([MENU_IDLE_STEPS, REDUX_DELAY_STEPS], [200, 20], '10 s and 1 s at 20.05 steps a second');
+  const m = new MainMenu(data, { rngSeed: 5 }), brand = new TitleBrand('outline');
+  let t = 0, sweptAt = null, markAt = null;
+  for (; t < 400 && markAt === null; t++) {
+    m.step(); brand.step(m.brandSource);
+    if (m.swept && sweptAt === null) sweptAt = t;
+    if (brand.lines.length && markAt === null) markAt = t;
+    for (let i = 1; i < m.dl.lines.length; i += 5) assert.ok(m.dl.lines[i] < 480 - LOGO_LIFT + 10, 'the logo is lifted above the rows');
+  }
+  assert.equal(m.events[0] === undefined || m.events[0] === 'Blast', true);
+  assert.ok(sweptAt > 50, 'the original sweep runs first (' + sweptAt + ' steps)');
+  // The mark is due 20 steps after the sweep; its own left-to-right reveal starts at REDUX's left edge.
+  assert.ok(markAt - sweptAt >= REDUX_DELAY_STEPS && markAt - sweptAt <= REDUX_DELAY_STEPS + 6, 'REDUX appears about one second after ARASHI is complete (' + (markAt - sweptAt) + ' steps)');
+  let lines = 0; for (let i = 0; i < 30; i++) { m.step(); brand.step(m.brandSource); lines = brand.lines.length; }
+  assert.ok(lines > 40 && m.dl.lines.length > 100, 'logo and mark stay up');
+  // Idle: the demo starts after 10 s without input; input before that restarts the count.
+  m.wake();
+  for (let i = 0; i < MENU_IDLE_STEPS - 1; i++) m.step();
+  assert.equal(m.demo, null, 'not before 10 s');
+  m.wake(); m.step();
+  assert.equal(m.demo, null, 'input restarts the count');
+  let waited = 1;
+  while (!m.demo && waited < 2 * MENU_IDLE_STEPS) { m.step(); waited++; }
+  assert.ok(m.demo instanceof Game && waited === MENU_IDLE_STEPS, 'a demo after exactly 10 idle seconds (' + waited + ' steps)');
+  assert.ok([128, 129, 130, 131].includes(m.demoId), 'one of the four title demos');
+  assert.equal(m.brandSource, null, 'no mark over the demo');
+  // The demo replays exactly as the recording does on its own.
+  const ref = new Game(data, { playback: data.demos[m.demoId], restart: 0, scoreTable: data.scoreTables.arcade });
+  for (let i = 0; i < 300 && m.demo; i++) { m.step(); ref.step(); assert.equal(state(m.demo), state(ref), 'demo step ' + i); }
+  m.stopDemo();
+  assert.equal(m.demo, null); assert.equal(m.idle, 0);
+  m.step();
+  assert.ok(m.dl.lines.length > 100 && m.brandSource === null, 'back: the logo at once, REDUX again a second later');
+  for (let i = 0; i < REDUX_DELAY_STEPS; i++) m.step();
+  assert.ok(m.brandSource);
+});
+
+test('M6B main menu rows sit under the logo and mark, inside the frame', async () => {
+  const { PauseMenu } = await import('../src/shell/pausemenu.mjs');
+  const { LOGO_LIFT } = await import('../src/shell/mainmenu.mjs');
+  const menu = new PauseMenu([{ id: 'start', label: 'START GAME', act() {} }, { id: 'mode', label: 'MODE', values: [[0, 'ARCADE'], [1, 'PRACTICE']], get: () => 0, set() {} },
+    { id: 'resume', label: 'RESUME SUSPENDED RUN', act() {} }, { id: 'settings', label: 'SETTINGS', act() {} }], { title: null, top: 336, labelX: 200, valueX: 330 });
+  menu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES';
+  const ys = Object.values(menu.lines()).flatMap((l) => l.filter((_, i) => i % 2 === 1)), xs = Object.values(menu.lines()).flatMap((l) => l.filter((_, i) => i % 2 === 0));
+  assert.ok(Math.min(...ys) > 381 - LOGO_LIFT + 10, 'below the lifted REDUX mark (its lowest point is 381 before the lift)');
+  assert.ok(Math.max(...ys) <= 480 && Math.min(...xs) >= 0 && Math.max(...xs) <= 640);
+  assert.ok(!menu.layout().texts.some((t) => t.role === 'title'), 'no title over the logo');
+});

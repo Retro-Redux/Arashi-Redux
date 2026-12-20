@@ -13,6 +13,7 @@ import { GameOver } from '../shell/gameover.mjs';
 import { ProductionDisplay, FrameBudget, REDUX_HISTORY_STEPS, appearanceName } from '../render/production.mjs';
 import { TitleBrand } from '../shell/brand.mjs';
 import { PauseMenu } from '../shell/pausemenu.mjs';
+import { MainMenu } from '../shell/mainmenu.mjs';
 import { viewport, screenFrame } from '../render/scene.mjs';
 import { visualDefaults, ORIGINAL_PRESET, VISUAL_KEYS, controlDefaults, DIRECTION_DEFAULTS, APPEARANCE_NAMES, REDUX_BACKGROUND_NAMES } from '../shell/records.mjs';
 import { recordGame, arcadeLimit, resetProgress, resetStats, checkpointArcade } from '../shell/progress.mjs';
@@ -282,6 +283,20 @@ export function startApp(data, win = window, soundPack = null) {
     // must be let go before it counts again.
     const focused = !doc.hidden && (typeof doc.hasFocus !== 'function' || doc.hasFocus());
     if (!focused) gamepad.clear();
+    if (screen instanceof MainMenu && !paused && overlay.hidden) {   // the main menu: as the pause menu; any press ends a demo
+      const p = r.pressed;
+      if (focused && !suspendBusy && Object.values(p).some(Boolean)) {
+        if (screen.demo) mainWake();
+        else {
+          if (p.up) mainDo(() => mainMenu.move(-1)); if (p.down) mainDo(() => mainMenu.move(1));
+          if (p.left) mainDo(() => mainMenu.change(-1)); if (p.right) mainDo(() => mainMenu.change(1));
+          if (p.accept || p.fire || p.pause) mainDo(() => mainMenu.activate());
+          else mainWake();
+        }
+      }
+      input.setPad({});
+      return;
+    }
     if (menuOpen) {                                // the pause menu: D-pad / stick, A chooses, B or Start resumes
       const p = r.pressed;
       if (focused && !suspendBusy) {
@@ -596,7 +611,7 @@ export function startApp(data, win = window, soundPack = null) {
     if (r.width > 0) { const w = Math.round(r.width * dpr), h = Math.round(r.width * 0.75 * dpr); if (previewCanvas.width !== w || previewCanvas.height !== h) { previewCanvas.width = w; previewCanvas.height = h; } }
     const pctx = previewCanvas.getContext('2d');
     if (!pctx) return;
-    if (screen) { display.draw(pctx, screen, { as: 'redux', overlay: screen instanceof TitleSequence ? brand.lines : null, advanced: false }); return; }
+    if (screen) { display.draw(pctx, screen, { as: 'redux', overlay: screen instanceof TitleSequence || screen instanceof MainMenu ? brand.lines : null, advanced: false }); return; }
     if (!preview) {
       const d = new ProductionDisplay({ createCanvas }), g = new Game(data, { seed: 108, startLevel: 8 });
       for (let i = 0, play = 0; i < 400 && play < 36; i++) { d.track(g, () => g.step({ ...emptyInput(), fire: i % 3 !== 1, right: i % 40 < 12 })); if (g.phase === 'play') play++; }
@@ -647,7 +662,7 @@ export function startApp(data, win = window, soundPack = null) {
   ]);
   menu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES - ESC RESUMES';
   function openMenu(message) {
-    menuOpen = true; menu.open(message); canvas.style.cursor = 'default';
+    menuOpen = true; menu.open(message); canvas.style.cursor = 'default'; hoverArmed = false; hoverFrom = null;
     menuLive.textContent = 'Paused. ' + (message ? message + '. ' : '') + menu.describe() + '. Arrow keys choose, Enter selects, Escape resumes.';
   }
   function closeMenu() { if (!menuOpen) return; menuOpen = false; canvas.style.cursor = ''; menuLive.textContent = ''; }
@@ -661,6 +676,7 @@ export function startApp(data, win = window, soundPack = null) {
   }
   // The full options window, over the paused game; Escape there comes back to the menu.
   function openSettings() {
+    if (screen instanceof MainMenu) { openOptions(''); return; }
     closeMenu();
     showPanel('Paused', 'All settings. Resume continues the game; Escape goes back to the pause menu.', 'Resume');
     draw();
@@ -687,7 +703,15 @@ export function startApp(data, win = window, soundPack = null) {
     const px = (e.clientX - r.left) * canvas.width / r.width, py = (e.clientY - r.top) * canvas.height / r.height;
     return { x: (px - v.ox) / v.scale + f.left, y: (py - v.oy) / v.scale + f.top };
   }
+  // Hovering selects only once the mouse really moves over the open menu: releasing the mouse capture
+  // (Escape) makes some browsers report the pointer where it lies, which must not move the selection.
+  let hoverArmed = false, hoverFrom = null;
   function menuHover(e) {
+    if (!hoverArmed) {
+      if (!hoverFrom) { hoverFrom = [e.clientX, e.clientY]; return; }
+      if (Math.hypot(e.clientX - hoverFrom[0], e.clientY - hoverFrom[1]) < 4) return;
+      hoverArmed = true;
+    }
     const p = framePoint(e), h = menu.hit(p.x, p.y);
     if (h && h.index !== menu.index) menuDo(() => menu.select(h.index));
   }
@@ -696,6 +720,73 @@ export function startApp(data, win = window, soundPack = null) {
     if (!h) return;
     unlockAudio();
     menuDo(() => { menu.select(h.index); if (h.part === 'left') menu.change(-1); else if (h.part === 'right') menu.change(1); else menu.activate(); });
+  }
+
+  // ---- the main menu (M6B, owner direction): rows under the logo -----------------------------------
+  let mainConsumed = false;
+  const mainMenu = new PauseMenu([], { title: null, top: 336, labelX: 200, valueX: 330 });
+  mainMenu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES';
+  // A suspended run for the current mode that can be resumed (checked as the options window does).
+  function resumable() {
+    const m = modeName(), got = storage.loadSuspended(m);
+    if (review || got.text === null || got.text === undefined || got.unreadable) return null;
+    return checkRecord(got.value, m, dataHash()).record ? { mode: m, text: got.text } : null;
+  }
+  function refreshMainRows() {
+    const rows = [
+      { id: 'start', label: 'START GAME', act: () => { unlockAudio(); audio.resume(); capture(); toSelect(); draw(); } },
+      { id: 'mode', label: 'MODE', values: [[0, 'ARCADE'], [1, 'PRACTICE']], get: () => settings.restart,
+        set: (v) => { formChange(gameModeSelect, v); if (screen instanceof MainMenu) { screen.restart = settings.restart; screen.scoreTable = records.scores[modeName()]; } describe(); refreshMainRows(); } },
+    ];
+    const r = resumable();
+    if (r) rows.push({ id: 'resume', label: 'RESUME SUSPENDED RUN', act: () => { openOptions('Restoring the suspended run…'); resumeSuspended(r.mode, r.text); } });
+    rows.push({ id: 'settings', label: 'SETTINGS', act: () => openOptions('') });
+    mainMenu.setRows(rows);
+  }
+  // The options window from the main menu: its main button goes back to the menu.
+  function openOptions(note) {
+    if (screen instanceof MainMenu) brand.step(null);
+    screen = null; mode = 'panel';
+    showPanel('Settings', 'Main menu goes back. Your choices are kept as you make them.', 'Main menu');
+    if (note) status.textContent = note;
+    showSuspended(); describe(); draw();
+  }
+  function mainWake() { if (!(screen instanceof MainMenu)) return; if (screen.demo) { screen.stopDemo(); draw(); } screen.wake(); }
+  function mainDo(fn) {
+    if (!(screen instanceof MainMenu)) return;
+    if (screen.demo) { mainWake(); return; }       // the first press only ends the demo
+    screen.wake();
+    fn();
+    if (screen instanceof MainMenu) { menuLive.textContent = mainMenu.describe(); draw(); }
+  }
+  function mainKey(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;          // browser shortcuts first
+    if (e.key === 'Meta' || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt') return;
+    unlockAudio();
+    const code = e.code, bound = actionForKey(settings.keys, code);
+    let done = true;
+    if (screen.demo) { if (!e.repeat) mainWake(); }
+    else if (code === 'ArrowUp' || code === 'KeyW') mainDo(() => mainMenu.move(-1));
+    else if (code === 'ArrowDown' || code === 'KeyS') mainDo(() => mainMenu.move(1));
+    else if (code === 'ArrowLeft' || code === 'KeyA') mainDo(() => mainMenu.change(-1));
+    else if (code === 'ArrowRight' || code === 'KeyD') mainDo(() => mainMenu.change(1));
+    else if ((code === 'Enter' || code === 'NumpadEnter' || code === 'Space') && !e.repeat) mainDo(() => mainMenu.activate());
+    else if (bound === 'toggleRenderer' && !e.repeat) mainDo(() => toggleRenderer());
+    else if (Object.hasOwn({ '-': 1, '_': 1, '=': 1, '+': 1 }, e.key)) mainDo(() => volumeKey(e.key === '-' || e.key === '_' ? -1 : 1));
+    else { done = false; screen.wake(); }
+    if (done) e.preventDefault();
+  }
+  function mainHover(e) {
+    screen.wake();
+    if (screen.demo) return;
+    const p = framePoint(e), h = mainMenu.hit(p.x, p.y);
+    if (h && h.index !== mainMenu.index) mainDo(() => mainMenu.select(h.index));
+  }
+  function mainClick(e) {
+    if (screen.demo) { mainWake(); return; }
+    const p = framePoint(e), h = mainMenu.hit(p.x, p.y);
+    if (!h) { screen.wake(); return; }
+    mainDo(() => { mainMenu.select(h.index); if (h.part === 'left') mainMenu.change(-1); else if (h.part === 'right') mainMenu.change(1); else mainMenu.activate(); });
   }
 
   // ---- sound ----------------------------------------------------------------------------------
@@ -726,11 +817,17 @@ export function startApp(data, win = window, soundPack = null) {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     draw();
   }
+  // The whole picture of the screen: the display's frame, the title mark, and the main or pause menu.
+  // look ('classic' or 'A' / 'B' / 'C'): draw as that renderer (evidence), else the one shown.
+  function drawOn(c, { advanced = false, look = null, menus = true } = {}) {
+    const as = look ? (look === 'classic' ? 'classic' : 'redux') : undefined, appearance = look && look !== 'classic' ? look : undefined;
+    display.draw(c, screen, { overlay: screen instanceof TitleSequence || (screen instanceof MainMenu && !screen.demo) ? brand.lines : null, advanced, as, appearance });
+    if (!menus) return;
+    if (menuOpen && screen instanceof Game) display.drawPauseMenu(c, screen, menu.lines(), { as, appearance });
+    else if (screen instanceof MainMenu && !screen.demo) display.drawPauseMenu(c, screen, mainMenu.lines(), { dim: false, as, appearance });
+  }
   function draw(advanced = false) {
-    if (screen) {
-      display.draw(ctx, screen, { overlay: screen instanceof TitleSequence ? brand.lines : null, advanced });
-      if (menuOpen && screen instanceof Game) display.drawPauseMenu(ctx, screen, menu.lines());
-    }
+    if (screen) drawOn(ctx, { advanced });
     else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   }
 
@@ -782,6 +879,7 @@ export function startApp(data, win = window, soundPack = null) {
       note.textContent = prefix + `${m} · level ${screen.level.lvNumber}` + (screen.level.doomsday === 1 ? ' · doomsday level' : '');
     } else if (screen instanceof LevelSelect) note.textContent = `${m} · choose a starting level: move the mouse, wheel or arrow keys; click or any key starts; Q or Return goes back`;
     else if (screen instanceof TitleSequence) note.textContent = `${m} · click or press a key to choose a starting level`;
+    else if (screen instanceof MainMenu) note.textContent = `${m} · main menu: arrow keys or mouse choose, Enter or a click selects`;
     else if (screen instanceof GameOver) note.textContent = `${m} · game over`;
     else note.textContent = prefix;
   }
@@ -798,6 +896,14 @@ export function startApp(data, win = window, soundPack = null) {
   function toTitle(afterGameTable) {
     screen = new TitleSequence(data, { rngSeed: freshSeed(), restart: settings.restart, scoreTable: records.scores[modeName()] });
     if (afterGameTable) screen.afterGame(afterGameTable);
+    describe();
+  }
+  // The main menu (M6B, owner direction): where the game opens, and where a game, the level select's
+  // back and the settings window return to.
+  function toMainMenu() {
+    if (doc.pointerLockElement === canvas) doc.exitPointerLock();   // the menu's rows want the pointer
+    screen = new MainMenu(data, { rngSeed: freshSeed(), restart: settings.restart, scoreTable: records.scores[modeName()] });
+    mainMenu.index = 0; refreshMainRows();
     describe();
   }
   function toSelect() {
@@ -822,7 +928,7 @@ export function startApp(data, win = window, soundPack = null) {
       records.scores[modeName()] = go.table;
       if (!storage.saveRecords(records)) status.textContent = 'Scores could not be stored in this browser.';
     }
-    toTitle(go.table);
+    toMainMenu();
   }
 
   function begin() {
@@ -833,17 +939,19 @@ export function startApp(data, win = window, soundPack = null) {
     input.clear();
     acc = 0; last = null;
     canvas.focus();
-    capture();
     if (!screen) {
       mode = 'run';
-      if (review) toGame(review.level, false); else toTitle();
-    }
+      // A review start goes into its game (the mouse is captured, as before); the main menu keeps the
+      // pointer free for its rows, and captures it when a game is chosen.
+      if (review) { capture(); toGame(review.level, false); } else toMainMenu();
+    } else capture();
     describe();
   }
 
   // by: 'user' (P, Escape, a button), 'focus' (window or tab), 'pad' (gamepad lost), 'capture'.
   function pause(reason, by = 'user') {
     if (paused || overlay.hidden === false) return;
+    if (screen instanceof MainMenu) return;          // the main menu has nothing to pause (a demo just goes on)
     paused = true;
     pausedBy = by;
     input.clear();
@@ -864,6 +972,7 @@ export function startApp(data, win = window, soundPack = null) {
     const stepped = screen, ticks = screen.stepTicks();
     const result = display.track(stepped, stepOne);
     if (stepped instanceof TitleSequence) brand.step(stepped.demo ? null : stepped);
+    else if (stepped instanceof MainMenu) brand.step(stepped.brandSource);
     audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this
     audioClock += ticks / 60.15;
     return result;
@@ -892,6 +1001,7 @@ export function startApp(data, win = window, soundPack = null) {
       return null;
     }
     const raw = input.take();
+    if (screen instanceof MainMenu) { screen.step(); return null; }   // its rows act at once (mainKey, mainClick)
     if (screen instanceof TitleSequence) {
       const r = screen.step({ start: presses.start || presses.click, quit: presses.quit });
       if (r === 'start') toSelect();
@@ -901,7 +1011,7 @@ export function startApp(data, win = window, soundPack = null) {
     if (screen instanceof LevelSelect) {
       const scroll = presses.scroll + Math.sign(raw.wheel);
       const r = screen.step({ mx: raw.mx, scroll, choose: presses.click || presses.start, cancel: presses.quit });
-      if (r === 'cancel') toTitle();
+      if (r === 'cancel') toMainMenu();
       else if (r && r.level) toGame(r.level, r.saved);
       return null;
     }
@@ -1013,6 +1123,7 @@ export function startApp(data, win = window, soundPack = null) {
 
   canvas.addEventListener('mousedown', (e) => {
     if (menuOpen) { e.preventDefault(); if (e.button === 0) menuClick(e); return; }
+    if (screen instanceof MainMenu && !paused && overlay.hidden) { e.preventDefault(); unlockAudio(); mainConsumed = true; if (e.button === 0) mainClick(e); else mainWake(); return; }
     if (paused || !screen) return;
     e.preventDefault();
     unlockAudio();
@@ -1024,15 +1135,18 @@ export function startApp(data, win = window, soundPack = null) {
   win.addEventListener('mouseup', (e) => {
     if (e.button === 0) dragging = false;
     input.mouseUp(e.button);                       // always: a button let go on another screen is up
+    if (mainConsumed) { mainConsumed = false; return; }   // the main menu took this click on mousedown
     if (!(screen instanceof Game) && screen && !paused && overlay.hidden && e.button === 0) pending.click = true;   // mouseUp starts, chooses, picks
   });
   doc.addEventListener('mousemove', (e) => {
     if (menuOpen) { if (e.target === canvas) menuHover(e); return; }
+    if (screen instanceof MainMenu && !paused && overlay.hidden) { if (e.target === canvas) mainHover(e); return; }
     if (paused || !screen) return;
     if (doc.pointerLockElement === canvas || dragging) input.mouseMove(e.movementX, e.movementY);
   });
   canvas.addEventListener('wheel', (e) => {
     if (menuOpen) { e.preventDefault(); if (e.deltaY) menuDo(() => menu.move(Math.sign(e.deltaY))); return; }
+    if (screen instanceof MainMenu && !paused && overlay.hidden) { e.preventDefault(); if (e.deltaY) mainDo(() => mainMenu.move(Math.sign(e.deltaY))); return; }
     if (paused || !screen) return;
     e.preventDefault();
     if (!settings.wheel && screen instanceof Game) return;
@@ -1045,6 +1159,7 @@ export function startApp(data, win = window, soundPack = null) {
   win.addEventListener('keydown', (e) => {
     if (e.key === 'Meta') input.releaseKeys();      // macOS: no key-up arrives for keys let go while Cmd is down
     if (menuOpen && paused && screen instanceof Game && !suspendBusy) { menuKey(e); return; }
+    if (screen instanceof MainMenu && !paused && overlay.hidden && !suspendBusy) { mainKey(e); return; }
     // Escape in the full options window of a paused game goes back to the pause menu.
     if (e.code === 'Escape' && !overlay.hidden && paused && screen instanceof Game && !capturing && !suspendBusy && !confirmAction && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault(); showOverlay(false); openMenu(''); draw(); return;
@@ -1070,7 +1185,10 @@ export function startApp(data, win = window, soundPack = null) {
     else if (r.route === 'start') pending.start = true;
   });
   win.addEventListener('keyup', (e) => input.keyUp(e.code));
-  win.addEventListener('blur', () => { if (screen) pause('The window lost focus.', 'focus'); });
+  win.addEventListener('blur', () => {
+    if (screen instanceof MainMenu) { if (screen.demo) { screen.stopDemo(); draw(); } return; }   // nothing to lose on the menu
+    if (screen) pause('The window lost focus.', 'focus');
+  });
   win.addEventListener('focus', () => maybeAutoResume());
   doc.addEventListener('visibilitychange', () => { if (doc.hidden && screen) pause('The tab was hidden.', 'focus'); else if (!doc.hidden) maybeAutoResume(); });
   win.addEventListener('gamepadconnected', () => pollPad());
@@ -1100,6 +1218,9 @@ export function startApp(data, win = window, soundPack = null) {
     get audioClock() { return audioClock; },
     get brand() { return brand; },
     records, settings, review, input, pause, audio, display, storageProblems: storage.problems, toggleRenderer, frameBudget, openSettings,
+    // Evidence (tools/m6b-capture.mjs): the current screen drawn into another canvas as a given look.
+    drawTo: (canvas, look, menus = true) => { if (screen) drawOn(canvas.getContext('2d'), { look, menus }); },
+    get mainMenu() { return screen instanceof MainMenu ? { demo: !!screen.demo, row: mainMenu.row.id, rows: mainMenu.rows.map((r) => r.id), value: mainMenu.valueOf(mainMenu.row), idle: screen.idle, redux: !!screen.brandSource } : null; },
     get menu() { return { open: menuOpen, row: menu.row.id, message: menu.message, rows: menu.rows.map((r) => r.id), value: menu.valueOf(menu.row) }; },
   };
 
@@ -1110,9 +1231,9 @@ export function startApp(data, win = window, soundPack = null) {
   showProgress();
   showSuspended();
   resize();
-  showPanel('Arashi Redux', review
-    ? `Review start: level ${review.level}${review.seed !== null ? ', seed ' + review.seed : ''}. Goes straight into the game; scores and progress are not recorded.`
-    : 'The original options dialog: choose controls and Arcade or Practice, then Start for the title loop. Click or press a key there to choose a starting level.', 'Start');
+  // The game opens on the main menu (M6B, owner direction); a review start shows its note and Start.
+  if (review) showPanel('Arashi Redux', `Review start: level ${review.level}${review.seed !== null ? ', seed ' + review.seed : ''}. Goes straight into the game; scores and progress are not recorded.`, 'Start');
+  else { mode = 'run'; showOverlay(false); toMainMenu(); draw(); }
   describe();
   win.requestAnimationFrame(frame);
 }

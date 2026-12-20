@@ -6,7 +6,7 @@
 // Classic / Spectral / Glass / Rails pictures of a moment are the same moment.
 // Needs Playwright (not a project dependency) and ffmpeg on the PATH for the recordings.
 //   stills <dir>     Classic / A / B / C pictures of each moment (play, ship lost, fly-through, stars,
-//                    arrival, title, demo, level select, game over) and a contact sheet
+//                    arrival, main menu, demo, level select, game over) and a contact sheet
 //   motion <dir>     MP4: each appearance (20 s around the level-1 fly-through), a 2x2 comparison, and
 //                    a live-switching reel (R every 2.5 s)
 //   settings <dir>   page screenshots of the options window (start dialog, and All settings from a pause)
@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { muteLaunch, muteScript } from '../tests/mute.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -26,8 +27,9 @@ const page0 = 'file://' + fileURLToPath(new URL('../dist/index.html', import.met
 export const LOOKS = [['classic', 'Classic'], ['A', 'Spectral'], ['B', 'Glass'], ['C', 'Rails']];
 const SEED = 12345, W = 800, H = 600;
 
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = await chromium.launch(muteLaunch('chrome', { channel: 'chrome' }));
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+await ctx.addInitScript(muteScript);
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -49,11 +51,10 @@ async function install() {
       off, input, pilot,
       step(i) { const s = a.screen; return a.display.track(s, () => s.step(i)); },
       // Draw the current screen as one renderer (classic, A, B, C) into the offscreen canvas.
-      draw(look, advanced = true) {
-        const s = a.screen, o = off.getContext('2d');
-        a.display.draw(o, s, { as: look === 'classic' ? 'classic' : 'redux', appearance: look === 'classic' ? undefined : look, overlay: s && s.constructor.name === 'TitleSequence' ? a.brand.lines : null, advanced });
-        return off.toDataURL('image/png');
-      },
+      // menus false: the game frame alone (the capture pauses the game, which opens the pause menu).
+      draw(look, menus = false) { a.drawTo(off, look, menus); return off.toDataURL('image/png'); },
+      // Every look of the same instant, in one call (a live screen cannot move between them).
+      drawAll(looks, menus = true) { return looks.map((l) => this.draw(l, menus)); },
     };
   }, { W, H });
 }
@@ -106,28 +107,28 @@ async function gameMoments(dir) {
 // The screens around the game: the title (logo and mark), a demo, the level select and game over.
 async function shellMoments(dir) {
   const moments = [];
+  const all = async (name) => { moments.push(name); const urls = await page.evaluate((l) => window.__cap.drawAll(l), LOOKS.map(([k]) => k)); LOOKS.forEach(([look], i) => savePng(`${dir}/${name}-${look}.png`, urls[i])); };
+  // The main menu runs live (it never pauses): each moment is taken as all four looks in one call.
   await page.goto(page0);
   await page.evaluate(() => localStorage.clear());
   await page.goto(page0);
-  await page.click('#primary');
-  await page.waitForFunction(() => window.__arashi.screen && window.__arashi.screen.constructor.name === 'TitleSequence');
-  await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
+  await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
   await install();
-  for (let t = 0; t < 140; t++) await page.evaluate(() => { const c = window.__cap; c.step({}); window.__arashi.brand.step(window.__arashi.screen); });
-  moments.push('title');
-  for (const [look] of LOOKS) savePng(`${dir}/title-${look}.png`, await page.evaluate((l) => window.__cap.draw(l), look));
-  for (let t = 0; t < 3000 && !(await state()).demo; t++) await page.evaluate(() => { window.__cap.step({}); window.__arashi.brand.step(null); });
-  for (let t = 0; t < 120; t++) await page.evaluate(() => window.__cap.step({}));
-  moments.push('demo');
-  for (const [look] of LOOKS) savePng(`${dir}/demo-${look}.png`, await page.evaluate((l) => window.__cap.draw(l), look));
+  await page.waitForFunction(() => window.__arashi.screen.swept && window.__arashi.brand.lines.length > 40, null, { timeout: 30000 });
+  await page.waitForTimeout(1000);
+  await all('main-menu');
+  await page.waitForFunction(() => window.__arashi.mainMenu && window.__arashi.mainMenu.demo, null, { timeout: 30000 });
+  await page.waitForTimeout(6000);
+  await all('demo');
+  await page.keyboard.press('KeyZ');                              // any key ends the demo
   // Level select and game over through the shell itself (real time), then paused for the pictures.
-  await page.click('#primary');
-  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__arashi.mainMenu && !window.__arashi.mainMenu.demo);
+  await page.keyboard.press('Enter');                             // START GAME
   await page.waitForFunction(() => window.__arashi.screen.constructor.name === 'LevelSelect', null, { timeout: 30000 });
   await page.waitForTimeout(900);
   await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
   moments.push('level-select');
-  for (const [look] of LOOKS) savePng(`${dir}/level-select-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, false), look));
+  for (const [look] of LOOKS) savePng(`${dir}/level-select-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, true), look));
   await page.click('#primary');
   await page.keyboard.press('Space');
   await page.waitForFunction(() => window.__arashi.game);
@@ -137,7 +138,7 @@ async function shellMoments(dir) {
   await page.waitForTimeout(600);
   await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
   moments.push('game-over');
-  for (const [look] of LOOKS) savePng(`${dir}/game-over-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, false), look));
+  for (const [look] of LOOKS) savePng(`${dir}/game-over-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, true), look));
   return moments;
 }
 
@@ -208,6 +209,10 @@ async function settingsShots(dir) {
   await page.goto(page0);
   await page.evaluate(() => localStorage.clear());
   await page.goto(page0);
+  await page.waitForFunction(() => window.__arashi.mode === 'MainMenu' && window.__arashi.screen.swept && window.__arashi.brand.lines.length > 40, null, { timeout: 30000 });
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: `${dir}/main-menu.png` });
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');   // SETTINGS
   await page.waitForTimeout(400);
   await page.evaluate(() => document.getElementById('display-options').scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: `${dir}/settings-main-menu.png` });
