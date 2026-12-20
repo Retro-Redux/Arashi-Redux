@@ -251,3 +251,68 @@ test('M6B: the decorative fallback engages only on a sustained slow frame rate, 
   assert.equal(b.engaged, true);
   assert.equal(b.feed(30), false, 'engages once');
 });
+
+test('M6B pause menu: rows, wrapping, value changes, disabled reasons, actions, hit areas, and it fits the frame', async () => {
+  const { PauseMenu } = await import('../src/shell/pausemenu.mjs');
+  const st = { look: 'classic', muted: false, acted: 0 };
+  const menu = new PauseMenu([
+    { id: 'resume', label: 'RESUME', act: () => st.acted++ },
+    { id: 'look', label: 'LOOK', values: [['classic', 'CLASSIC'], ['A', 'SPECTRAL'], ['B', 'GLASS'], ['C', 'RAILS']], get: () => st.look, set: (v) => { st.look = v; } },
+    { id: 'sound', label: 'SOUND', values: [[false, 'ON'], [true, 'MUTED']], get: () => st.muted, set: (v) => { st.muted = v; } },
+    { id: 'save', label: 'SAVE GAME', disabled: () => 'Save game works only during play', act: () => st.acted++ },
+    { id: 'settings', label: 'ALL SETTINGS', act: () => st.acted++ },
+  ]);
+  menu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES - ESC RESUMES';
+  menu.open('The window lost focus');
+  assert.equal(menu.row.id, 'resume');
+  assert.equal(menu.move(-1).id, 'settings', 'up from the top wraps');
+  assert.equal(menu.move(1).id, 'resume');
+  menu.move(1);
+  assert.ok(menu.change(-1)); assert.equal(st.look, 'C', 'left from Classic wraps to Rails');
+  menu.change(1); menu.change(1); assert.equal(st.look, 'A');
+  assert.equal(menu.describe(), 'LOOK: SPECTRAL');
+  assert.ok(menu.activate()); assert.equal(st.look, 'B', 'Enter on a value row steps it');
+  menu.move(1); menu.activate(); assert.equal(st.muted, true);
+  menu.move(1);
+  assert.equal(menu.activate(), false); assert.equal(st.acted, 0, 'a disabled row does nothing');
+  assert.equal(menu.message, 'Save game works only during play', 'and says why');
+  assert.match(menu.describe(), /not available/);
+  menu.move(1); menu.activate(); assert.equal(st.acted, 1);
+  // Layout: everything inside the 640 x 480 frame, rows hit where they are drawn.
+  const byRole = menu.lines();
+  for (const [role, l] of Object.entries(byRole)) for (let i = 0; i < l.length; i += 2) {
+    assert.ok(l[i] >= 0 && l[i] <= 640 && l[i + 1] >= 0 && l[i + 1] <= 480, role + ' line inside the frame');
+  }
+  assert.ok(byRole.title.length && byRole.selected.length && byRole.disabled.length && byRole.hint.length && byRole.arrow.length);
+  const { rows } = menu.layout();
+  rows.forEach((r, i) => { assert.deepEqual(menu.hit(200, (r.y0 + r.y1) / 2), { index: i, part: 'row' }); });
+  assert.equal(menu.hit((rows[1].right[0] + rows[1].right[1]) / 2, (rows[1].y0 + rows[1].y1) / 2).part, 'right');
+  assert.equal(menu.hit((rows[1].left[0] + rows[1].left[1]) / 2, (rows[1].y0 + rows[1].y1) / 2).part, 'left');
+  assert.equal(menu.hit(200, 20), null);
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i].y0 >= rows[i - 1].y1 - 1, 'rows do not overlap');
+});
+
+test('M6B pause menu drawing: over the paused frame in Classic or the appearance, the game untouched', async () => {
+  const { PauseMenu } = await import('../src/shell/pausemenu.mjs');
+  const menu = new PauseMenu([{ id: 'resume', label: 'RESUME', act() {} }, { id: 'look', label: 'LOOK', values: [['classic', 'CLASSIC']], get: () => 'classic', set() {} }]);
+  const g = new Game(data, { seed: 108, startLevel: 8 }), d = new ProductionDisplay();
+  for (let t = 0; t < 200; t++) d.track(g, () => g.step(scripted(t)));
+  const before = state(g);
+  for (const [renderer, k] of [['classic', 'A'], ['redux', 'A'], ['redux', 'B'], ['redux', 'C']]) {
+    d.configure(settingsFor(renderer, k));
+    const c = recordingContext(1280, 960);
+    d.draw(c, g, { advanced: false });
+    const n = c.log.length;
+    d.drawPauseMenu(c, g, menu.lines());
+    const added = c.log.slice(n);
+    assert.ok(added.some((x) => x[0] === 'fillRect') && added.filter((x) => x[0] === 'stroke').length >= 4, renderer + k + ': dims the field and strokes the lettering');
+    const strokes = added.filter((x) => x[0] === 'set' && x[1] === 'strokeStyle').map((x) => x[2]);
+    if (renderer === 'classic') assert.ok(!strokes.some((x) => /0\.160\)/.test(x)), 'Classic: plain hard lines, no halo');
+    else assert.ok(strokes.some((x) => /0\.160\)/.test(x)), k + ': the appearance\'s halo');
+  }
+  d.prefersReducedMotion = true;
+  const c = recordingContext();
+  d.drawPauseMenu(c, g, menu.lines());
+  assert.ok(!c.log.some((x) => x[0] === 'set' && x[1] === 'strokeStyle' && /0\.160\)/.test(x[2])), 'reduced motion: no halo');
+  assert.equal(state(g), before, 'drawing the menu changes nothing in the game');
+});

@@ -36,7 +36,7 @@ const S = '/session/' + session.sessionId;
 const js = (script, ...args) => call('POST', S + '/execute/sync', { script, args });
 const jsAsync = (script, ...args) => call('POST', S + '/execute/async', { script, args });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const K = { Space: '', Left: '', Right: '', Escape: '', Tab: '', Shift: '' };
+const K = { Down: '', Space: '', Left: '', Right: '', Escape: '', Tab: '', Shift: '' };
 const keys = (list) => call('POST', S + '/actions', { actions: [{ type: 'key', id: 'k', actions: list.flatMap((k) => (Array.isArray(k) ? k : [{ type: 'keyDown', value: k }, { type: 'pause', duration: 40 }, { type: 'keyUp', value: k }])) }] });
 // Script errors after load (WebDriver has no console log in Safari): caught per page load.
 const errors = [];
@@ -123,7 +123,13 @@ try {
   // Pause, suspend, resume the suspended run to the same state.
   await keys(['p']);
   await waitFor("window.__arashi.mode === 'paused'", 'pause');
-  ok(await js("return document.getElementById('screen').inert"), 'paused: the playfield is inert behind the options window');
+  ok(await js("return window.__arashi.menu.open && document.getElementById('overlay').hidden"), 'P pauses to the vector pause menu');
+  await keys([K.Down, K.Right]);
+  ok(await js("return window.__arashi.menu.row === 'look' && window.__arashi.menu.value === 'GLASS' && window.__arashi.display.appearance === 'B'"), 'pause menu: arrows choose Look: Glass');
+  await shot('4a-pause-menu-glass');
+  await keys([K.Left]);
+  await js('window.__arashi.openSettings(); return true');
+  ok(await js("return document.getElementById('screen').inert"), 'All settings: the playfield is inert behind the options window');
   await shot('4-paused');
   const before = await js('return { hash: window.__arashi.stateHash(), steps: window.__arashi.replay.steps.length }');
   await js("document.getElementById('suspend-run').click(); return true");

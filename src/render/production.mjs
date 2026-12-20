@@ -11,7 +11,9 @@
 // records what they emit; the game's state, display list, sounds and events are unchanged
 // (tests/m6b.test.mjs checks them step by step, across switches).
 import { Display } from './display.mjs';
-import { screenPalette } from './scene.mjs';
+import { screenPalette, screenFrame, viewport } from './scene.mjs';
+import { STUDY_MATERIALS, studyHUDInk, studyReadable } from './fx/redux-materials.mjs';
+import { fxCss, fxHot } from './fx/fxcore.mjs';
 import { Game } from '../core/game.mjs';
 import { ReduxStudyRenderer, studyInitialTrace, studyStep, drawStudyShell } from './fx/redux-study.mjs';
 
@@ -103,6 +105,40 @@ export class ProductionDisplay extends Display {
     else this.flash.shown = null;
     this.studyRenderer.drawStudy(ctx, game, this.studyTrace, o);
   }
+
+  // The pause menu (shell/pausemenu.mjs) over the frame just drawn: the field dimmed, then the menu's
+  // vector lettering in the renderer shown (Classic: plain hard lines; Redux: the appearance's ink with
+  // a tight halo, none under reduced motion). byRole: { role: [x1, y1, x2, y2, ...] } in the 640 x 480
+  // game frame.
+  drawPauseMenu(ctx, screen, byRole) {
+    const v = viewport(ctx.canvas.width, ctx.canvas.height, screenFrame(screen)), redux = this.reduxShown;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(0,0,0,0.78)';
+    ctx.fillRect(v.ox, v.oy, v.w * v.scale, v.h * v.scale);
+    ctx.setTransform(v.scale, 0, 0, v.scale, v.ox, v.oy);
+    const ink = redux ? menuInk(this.appearance) : MENU_CLASSIC, halo = redux && !this.reduxOptions().reduced;
+    ctx.lineCap = redux ? 'round' : 'square'; ctx.lineJoin = redux ? 'round' : 'miter';
+    for (const [role, l] of Object.entries(byRole)) {
+      const passes = halo && role !== 'disabled' && role !== 'hint' ? [[fxCss(ink[role], 0.16), 4.2], [fxCss(ink[role]), 1.5]] : [[fxCss(ink[role]), redux ? 1.4 : Math.max(1 / v.scale, 1)]];
+      for (const [color, width] of passes) {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+        for (let i = 0; i < l.length; i += 4) { ctx.moveTo(l[i], l[i + 1]); ctx.lineTo(l[i + 2], l[i + 3]); }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// Menu colours. Classic: the original menus' plain hues (yellow heads, cyan entries, white for the
+// choice). Redux: the appearance's material, kept readable on black (redux-materials.mjs).
+const MENU_CLASSIC = { title: [255, 221, 0], selected: [255, 255, 255], label: [0, 204, 255], value: [140, 230, 255], arrow: [255, 221, 0], disabled: [80, 88, 104], message: [255, 136, 0], hint: [110, 120, 140] };
+function menuInk(style) {
+  const m = STUDY_MATERIALS[style] || STUDY_MATERIALS.A;
+  return { title: studyReadable(m.edge, 0.6), selected: fxHot(m.edge, 0.7), label: studyHUDInk(style, m.near), value: studyHUDInk(style, m.third), arrow: studyReadable(m.third, 0.6),
+    disabled: [80, 88, 104], message: studyReadable(m.far, 0.5), hint: [110, 120, 140] };
 }
 
 // Decorative-effects fallback (M6B): engages once the frame interval has averaged above limitMs for

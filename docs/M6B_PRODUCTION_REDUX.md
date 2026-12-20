@@ -8,7 +8,7 @@ Owner: Nate. PMO: ChatGPT. Implementation candidate for PMO review and owner acc
 |---|---|
 | Branch | `feature/m6b-redux-integration`, from `maintenance/retro-redux-org-rename` `bea9240213a6befba1784f3dce246b80414d7fac` (which sits on draft PR #24 `2b8b74d` → #23 `4f4515b` → #21 `e537c0a`; all reviewed commits kept, no rebase, no squash) |
 | Candidate commit | the head of the draft PR; the exact SHA is in the PR description. A document cannot name the commit that contains it. |
-| `dist/index.html` (the game) | 800,583 bytes, SHA-256 `e40e34d5dc7249380061d996fdb1d71f6354bf844b80580210120a1425290aeb` |
+| `dist/index.html` (the game) | 816,876 bytes, SHA-256 `83479ae0375d94934125422ce504848aca33ab9b82c665f8675a815e3f7ef2dd` |
 | `dist/visual-lab.html` (M3C lab) | unchanged since bea9240: SHA-256 `4a8ef74bef5b535d76326474ede3ea484215a99c2c54299ae8fe4b5881bb9291` |
 | `dist/redux-study.html` (M6 replay study, development controls) | unchanged since bea9240 (git blob `dde98ea8`) |
 | `dist/m6a-lab.html` | unchanged since bea9240 (git blob `f8f8d0e1`) |
@@ -20,7 +20,8 @@ Owner: Nate. PMO: ChatGPT. Implementation candidate for PMO review and owner acc
 - **Classic** stays the first-launch renderer, drawn by exactly the same code and calls as M5 (tested frame by frame against the existing Display and the frozen M3B renderer).
 - **Three Redux appearances**, the owner-approved Intense configurations: **A Spectral**, **B Glass**, **C Rails**. They are drawn by the M6 study renderer (`src/render/fx/redux-study.mjs`, unchanged) through a new production display, `src/render/production.mjs`. No variant D, no Atmospheric Horizon.
 - **Toggle Classic / Redux** (Controls, rebindable, **R** by default) switches at once between Classic and the selected appearance: in play, in a fly-through, on the star tunnel, between levels, on the title, demo and level select. It is a shell action: never a game input, never recorded, no pause, no reset. A small note ("Redux · Spectral", "Classic") shows for 1.6 s in the top-right corner of the playfield, over no gameplay, and is announced politely to screen readers. Not on the name entry (R is a letter there), not while a key is being captured, never with Ctrl/Alt/Cmd (browser shortcuts first, as before). Holding R switches once.
-- **One settings window**, the existing one: the start dialog (main menu) and the pause menu (Escape) are the same panel. Its Display section now has: Redux appearance; Redux background (Black, Deep-space starfield, Nebula clouds, Ion aurora); a compact live preview; Classic background; Reduce motion (Auto / On, new: it was system-only); Reduce flashing (unchanged); "Lighten Redux decorations if the frame rate drops"; Title; Original look; **Restore display defaults** (display settings only). Choosing an appearance or backdrop shows Redux; R or Original look returns to Classic. The line at the top says what is shown and which key switches. There is no separate Classic/Redux switch, and no developer effect controls: the M3C glow/lines/particles/trails sliders are gone with the M3C Redux look (the study page keeps every development control).
+- **In-game pause menu (owner direction during M6B, 2026-12-19: "settings for the actual game should be way simplified and borrow from the main menu style").** Escape, P, a pause button or a lost focus during a game opens a short arcade menu on the playfield, in the game's own 14-segment vector lettering like the title and level select, over the dimmed field: Classic ink in Classic, the appearance's material ink (with a tight halo, none under reduced motion) in Redux. Rows: **Resume · Look** (Classic / Spectral / Glass / Rails) **· Redux backdrop · Volume** (the original eight steps) **· Sound** (on / muted) **· Sensitivity · Steer keys** (screen / original) **· Save game · Suspend run · Restart · End game · All settings**. Arrows or W/S and A/D, Enter or Space, the mouse (hover selects; a click on a row or its arrows), the wheel, and the gamepad (D-pad or stick, A chooses, B or Start resumes); Escape or the pause key resumes; R switches the look here too, since the field is in view. Unavailable rows (Save game outside play, Suspend run in a review start) are dimmed and say why. A screen-reader line announces the selected row. Every change goes through the same controls as the options window, so a sensitivity change is recorded in the replay exactly as before. All settings opens the full options window over the paused game; Escape there goes back to the menu. Suspend run opens that window too, for its confirmations and progress. The title, level select and name entry still pause to the options window. `src/shell/pausemenu.mjs` (model and layout), `ProductionDisplay.drawPauseMenu`.
+- **The full options window** is the start dialog (main menu) and All settings. Its Display section now has: Redux appearance; Redux background (Black, Deep-space starfield, Nebula clouds, Ion aurora); a compact live preview; Classic background; Reduce motion (Auto / On, new: it was system-only); Reduce flashing (unchanged); "Lighten Redux decorations if the frame rate drops"; Title; Original look; **Restore display defaults** (display settings only). Choosing an appearance or backdrop shows Redux; R or Original look returns to Classic. The line at the top says what is shown and which key switches. There is no separate Classic/Redux switch, and no developer effect controls: the M3C glow/lines/particles/trails sliders are gone with the M3C Redux look (the study page keeps every development control).
 - **Remembered across sessions:** the renderer in use, the appearance, the backdrop (settings v7, `arashi-redux.settings.v7`).
 
 ## The locked appearances
@@ -68,16 +69,16 @@ Older keys are read once and left in place, so an older build on the same site k
 
 | Check | Result |
 |---|---|
-| `node --test tests/` with `ARASHI_UPSTREAM` (pinned upstream 9478ac6) | 287 tests: 287 pass, 0 fail, 0 skipped (11 new in `tests/m6b.test.mjs`) |
+| `node --test tests/` with `ARASHI_UPSTREAM` (pinned upstream 9478ac6) | 289 tests: 289 pass, 0 fail, 0 skipped (13 new in `tests/m6b.test.mjs`) |
 | `node tools/build.mjs --check` | every page matches its sources; both archived pages match their hashes |
-| New `tests/m6b.test.mjs` (11 tests) | locked presets; state identity (snapshot, display list, sounds, events) with live switches every 7 steps through 2,600 steps, deaths and level changes; title demos; no Classic fallback in any screen or phase; switching mid-fly-through; Classic draw parity with the existing Display; resumed-run presentation; toggle routing and rebinding; corrected steering moves the projected ship; fallback rules |
-| Browser smoke, Google Chrome (Playwright) | Chrome 150.0.7871.125: **237 checks pass** (M5: 213), console problems none. Release QA (`tests/release-qa.mjs`): 14 pass, 0 fail |
-| Browser smoke, Firefox (Playwright) | Firefox 148.0.2: **235 checks pass** (M5: 211), pointer capture granted, console problems none. Release QA: 14 pass, 0 fail |
-| Browser smoke, WebKit 17.4 (Playwright 1.45.3, the last build for macOS 12) | WebKit 17.4: **235 checks pass** (M5: 211); mouse-drag steering not verifiable there (automated moves carry no movementX, as in M5). Release QA: 14 pass, 0 fail |
-| Real Safari (safaridriver) | Safari 17.6 through safaridriver, an automation window on this Mac: **15 checks pass**, including R in play (immediate, run continues, note shown), Redux drawing, mouse drag, Suspend run while Redux shows, reload, Resume suspended run to the same state, Redux remembered and drawing the restored run, the run continuing. It then times out on "Escape pauses": Safari granted pointer lock to automation this time, and Escape did not pause. **The pre-M6B build (bea9240) fails the same check the same way**, so this predates M6B; whether it is an automation artifact or a real Safari gap needs a hand check (checklist item 10) |
+| New `tests/m6b.test.mjs` (13 tests) | locked presets; state identity (snapshot, display list, sounds, events) with live switches every 7 steps through 2,600 steps, deaths and level changes; title demos; no Classic fallback in any screen or phase; switching mid-fly-through; Classic draw parity with the existing Display; resumed-run presentation; toggle routing and rebinding; corrected steering moves the projected ship; fallback rules; pause menu model (wrapping, values, disabled reasons, hit areas, fits the frame) and drawing (Classic plain, appearance halo, none under reduced motion, game untouched) |
+| Browser smoke, Google Chrome (Playwright) | Chrome 150.0.7871.125: **252 checks pass** (M5: 213), console problems none. Release QA (`tests/release-qa.mjs`): 14 pass, 0 fail |
+| Browser smoke, Firefox (Playwright) | Firefox 148.0.2: **250 checks pass** (M5: 211), pointer capture granted, console problems none. Release QA: 14 pass, 0 fail |
+| Browser smoke, WebKit 17.4 (Playwright 1.45.3, the last build for macOS 12) | WebKit 17.4: **250 checks pass** (M5: 211); mouse-drag steering not verifiable there (automated moves carry no movementX, as in M5). Release QA: 14 pass, 0 fail |
+| Real Safari (safaridriver) | Safari 17.6, an automation window on this Mac. **On the build before the pause menu** (game SHA-256 `e40e34d5…`, commit 9fdbed9's page): **15 checks pass**, including R in play (immediate, run continues, note shown), Redux drawing, mouse drag, Suspend run while Redux shows, reload, Resume suspended run to the same state, Redux remembered and drawing the restored run, the run continuing. It then timed out on "Escape pauses": Safari granted pointer lock to automation that time, and Escape did not pause. **The pre-M6B build (bea9240) fails that check the same way**, so it predates M6B (checklist item 10). **On the final build** the screen was locked, so the automation window was hidden: 3 load-time checks pass (page, environment, mouse movementX); the pause menu in Safari (`tests/safari-check.mjs` now checks it) was **not** run |
 | Reproducibility | `git archive` of the head into an empty folder, built pages deleted, rebuilt with Node 20.20.2 and with Node 24.21.0: byte-identical to the committed pages; `--check` passes all six |
 
-The browser smoke adds an M6B section: first launch is Classic, the main-menu preview draws, R in play (immediate, run keeps going, nothing recorded, never held as a game key, stored), the note goes by itself, R ignored while paused, appearance and backdrop chosen in the pause menu with its preview, switching both ways during a fly-through with the travel layers present, Redux carried into the next level, R typed on the name entry stays a letter, rebinding conflicts (R taken by Fire leaves the toggle unbound and says so; the toggle rebinds to T and T works), persistence across a reload, Restore default controls, and Restore display defaults leaving sound, controls and mode alone.
+The browser smoke drives the pause menu (P opens it with Resume selected and nothing else up; announced; no steps while paused; Look changes the renderer at once; Sensitivity reaches the game, the replay record and the options window; hover, arrow clicks, row clicks and the wheel; Escape and Enter resume; the focus-loss and gamepad reasons; up-wraps to All settings, which opens the window, and Escape returns; Suspend run from its row; a restored run waits in the menu), and adds an M6B section: first launch is Classic, the main-menu preview draws, R in play (immediate, run keeps going, nothing recorded, never held as a game key, stored), the note goes by itself, R ignored while paused, appearance and backdrop chosen in the pause menu with its preview, switching both ways during a fly-through with the travel layers present, Redux carried into the next level, R typed on the name entry stays a letter, rebinding conflicts (R taken by Fire leaves the toggle unbound and says so; the toggle rebinds to T and T works), persistence across a reload, Restore default controls, and Restore display defaults leaving sound, controls and mode alone.
 
 ### Evidence (docs/evidence/m6b)
 
@@ -87,7 +88,8 @@ Release QA results (all three engines) and their layout screenshots: `docs/evide
 - `m6b-A-spectral.mp4`, `m6b-B-glass.mp4`, `m6b-C-rails.mp4`, `m6b-classic-classic.mp4`: 20 s of level 1 to the fly-through, star tunnel and level 2 arrival, at the game's 20.05 drawings a second.
 - `m6b-compare-2x2.mp4`: the same 20 s, the four renderers frame-synchronous.
 - `m6b-live-switch.mp4`: the same 20 s with the renderer changing every 2.5 s, as R does it.
-- `settings-main-menu.png`, `settings-display-section.png`, `settings-pause-menu.png`: the shared settings.
+- `pause-menu-classic.png`, `pause-menu-spectral.png`, `pause-menu-glass.png`, `pause-menu-rails.png`: the in-game vector pause menu.
+- `settings-main-menu.png`, `settings-display-section.png`, `settings-from-pause.png`: the options window at the start dialog and from All settings.
 
 ### Not checked here
 
@@ -101,12 +103,13 @@ Release QA results (all three engines) and their layout screenshots: `docs/evide
 
 1. Open the candidate (below). First launch shows Classic; the options window's Display section shows a preview.
 2. Start; in play press **R** several times: Classic ↔ Redux Spectral, no pause, no hitch, the note in the corner.
-3. Escape: in the pause menu pick **Glass**, then **Rails**, then a backdrop; Resume. The preview follows.
+3. Escape: the vector pause menu. Is it simple enough, and does it feel like the arcade screens? On **Look** press → for Spectral, Glass, Rails; try the backdrop, volume, mute, sensitivity, steer keys, with keys, mouse and (if you have one) a gamepad. Resume.
+3a. In the menu choose **All settings**: the full window; Escape goes back to the menu.
 4. Clear a level with Redux on: the fly-through, star tunnel and arrival keep the appearance; press R mid-flight.
 5. Lose a ship in Redux: the fragment burst; game over and name entry in Redux (type an R: it is a letter).
 6. Steering: arrow keys / A-D and horizontal mouse move the ship the way they point along the bottom; level select Right raises the level.
 7. Reload: the renderer and appearance are remembered. Try Reduce motion: On.
-8. Suspend a run in Redux (pause menu), reload, Resume suspended run: the paused frame shows Redux exactly.
+8. Suspend a run in Redux (pause menu → Suspend run), reload, Resume suspended run: the restored run waits in the pause menu over a Redux frame drawn exactly as before the suspend.
 9. Optional: Controls → rebind Toggle Classic / Redux; Restore display defaults; Original look.
 10. Safari only (pre-existing, not M6B): with the mouse captured in play, press Escape once. Does the game pause (options window up)? Automation could not tell.
 
@@ -120,7 +123,8 @@ Release QA results (all three engines) and their layout screenshots: `docs/evide
 | Part | Files |
 |---|---|
 | Production display, locked presets, fallback | `src/render/production.mjs` (new) |
-| Shell: toggle, settings, preview, note, fallback, resume watch | `src/app/main.mjs`, `tools/page.html` |
+| Shell: toggle, settings, preview, note, fallback, resume watch, pause menu | `src/app/main.mjs`, `tools/page.html` |
+| In-game pause menu (vector) | `src/shell/pausemenu.mjs` (new), `ProductionDisplay.drawPauseMenu` in `src/render/production.mjs` |
 | Settings v7, toggle action, routing | `src/shell/records.mjs`, `src/app/storage.mjs`, `src/app/bindings.mjs`, `src/app/routing.mjs` |
 | Resume history hook | `src/shell/suspend.mjs`, `src/app/suspendops.mjs` |
 | Archived review page | `tools/build.mjs` (`ARCHIVED`), `dist/redux-candidate.html` (unchanged bytes) |

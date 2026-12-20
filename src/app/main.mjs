@@ -12,6 +12,8 @@ import { LevelSelect } from '../shell/levelselect.mjs';
 import { GameOver } from '../shell/gameover.mjs';
 import { ProductionDisplay, FrameBudget, REDUX_HISTORY_STEPS, appearanceName } from '../render/production.mjs';
 import { TitleBrand } from '../shell/brand.mjs';
+import { PauseMenu } from '../shell/pausemenu.mjs';
+import { viewport, screenFrame } from '../render/scene.mjs';
 import { visualDefaults, ORIGINAL_PRESET, VISUAL_KEYS, controlDefaults, DIRECTION_DEFAULTS, APPEARANCE_NAMES, REDUX_BACKGROUND_NAMES } from '../shell/records.mjs';
 import { recordGame, arcadeLimit, resetProgress, resetStats, checkpointArcade } from '../shell/progress.mjs';
 import { ACTIONS, ACTION_LABELS, MOUSE_ACTIONS, PAD_ACTIONS, PAD_BUTTON_NAMES, presetBindings, assignKey, clearKey, keyLabel, unboundActions, actionForKey } from './bindings.mjs';
@@ -44,7 +46,7 @@ export function startApp(data, win = window, soundPack = null) {
   const masterVolume = $('master-volume'), sfxVolume = $('sfx-volume'), muted = $('muted'), loudSounds = $('loud-sounds');
   const appearanceSelect = $('appearance'), reduxBackgroundSelect = $('redux-background'), backgroundSelect = $('background'), reduceMotionSelect = $('reduce-motion');
   const decorFallbackBox = $('decor-fallback'), reduceFlashSelect = $('reduce-flashing'), titleSelect = $('title-treatment');
-  const previewCanvas = $('display-preview'), rendererState = $('renderer-state'), toast = $('renderer-toast');
+  const previewCanvas = $('display-preview'), rendererState = $('renderer-state'), toast = $('renderer-toast'), menuLive = $('menu-live');
   const soundSet = $('sound-set'), audioMixing = $('audio-mixing'), soundCheck = $('sound-check'), soundPlay = $('sound-play'), audioState = $('audio-state');
   const storageNote = $('storage-note');
   const params = new URLSearchParams(win.location.search);
@@ -280,6 +282,17 @@ export function startApp(data, win = window, soundPack = null) {
     // must be let go before it counts again.
     const focused = !doc.hidden && (typeof doc.hasFocus !== 'function' || doc.hasFocus());
     if (!focused) gamepad.clear();
+    if (menuOpen) {                                // the pause menu: D-pad / stick, A chooses, B or Start resumes
+      const p = r.pressed;
+      if (focused && !suspendBusy) {
+        if (p.up) menuDo(() => menu.move(-1)); if (p.down) menuDo(() => menu.move(1));
+        if (p.left) menuDo(() => menu.change(-1)); if (p.right) menuDo(() => menu.change(1));
+        if (p.accept || p.fire) menuDo(() => menu.activate());
+        else if (p.back || p.pause) resume();
+      }
+      input.setPad({});
+      return;
+    }
     const h = r.held;
     input.setPad(focused && screen instanceof Game && !paused && overlay.hidden ? { left: h.left, right: h.right, fire: h.fire } : {});
     // The level select moves the way the press points, whatever the gameplay steering direction (M6 review).
@@ -515,7 +528,9 @@ export function startApp(data, win = window, soundPack = null) {
     input.clear(); gamepad.clear(); acc = 0; last = null; dragging = false;
     paused = true; pausedBy = 'restore';
     audio.suspend();
-    showPanel('Paused', `Suspended run restored: ${describeRecord(record)}. It is no longer stored (suspend it again to keep it). Nothing moves until you select Resume.`, 'Resume');
+    showOverlay(false);
+    openMenu('Suspended run restored - nothing moves until Resume');
+    status.textContent = `Suspended run restored: ${describeRecord(record)}. It is no longer stored (suspend it again to keep it).`;
     describe(); draw(); showSuspended();
   }
 
@@ -603,6 +618,86 @@ export function startApp(data, win = window, soundPack = null) {
     draw();
   }
 
+  // ---- the pause menu (M6B, owner direction): a short vector menu on the playfield --------------------
+  // Run actions, look and backdrop, volume and mute, steering; everything else is under All settings.
+  // Every change goes through the same form controls and readOptions as the options window, so both
+  // stay in step and a sensitivity change is recorded in the replay as before.
+  let menuOpen = false;
+  const VOLUME_STEPS = [0, 13, 25, 38, 50, 63, 75, 88, 100];   // the original -/+ keys' eight steps (SKVolume 0..8)
+  const markChosen = (k) => { if (!settings.explicit.includes(k)) settings.explicit.push(k); };
+  const formChange = (el, value) => { if (el.type === 'checkbox') el.checked = value; else el.value = String(value); readOptions(); };
+  const nearestVolume = () => VOLUME_STEPS.reduce((a, b) => (Math.abs(b - settings.masterVolume) < Math.abs(a - settings.masterVolume) ? b : a));
+  const menu = new PauseMenu([
+    { id: 'resume', label: 'RESUME', act: () => resume() },
+    { id: 'look', label: 'LOOK', values: [['classic', 'CLASSIC'], ['A', 'SPECTRAL'], ['B', 'GLASS'], ['C', 'RAILS']],
+      get: () => (settings.renderer === 'redux' ? settings.appearance : 'classic'),
+      set: (v) => { if (v === 'classic') settings.renderer = 'classic'; else { settings.renderer = 'redux'; appearanceSelect.value = v; } markChosen('renderer'); readOptions(); } },
+    { id: 'backdrop', label: 'REDUX BACKDROP', values: [['black', 'BLACK'], ['stars', 'STARFIELD'], ['nebula', 'NEBULA'], ['aurora', 'AURORA']],
+      get: () => settings.reduxBackground, set: (v) => formChange(reduxBackgroundSelect, v) },
+    { id: 'volume', label: 'VOLUME', values: VOLUME_STEPS.map((v) => [v, String(v)]), get: nearestVolume, set: (v) => formChange(masterVolume, v) },
+    { id: 'sound', label: 'SOUND', values: [[false, 'ON'], [true, 'MUTED']], get: () => settings.muted, set: (v) => formChange(muted, v) },
+    { id: 'sensitivity', label: 'SENSITIVITY', values: [[2, 'VERY LOW'], [3, 'LOW'], [4, 'MEDIUM'], [7, 'HIGH']], get: () => settings.sensitivity, set: (v) => formChange(sensSelect, v) },
+    { id: 'steering', label: 'STEER KEYS', values: [[true, 'SCREEN'], [false, 'ORIGINAL']], get: () => settings.reverseKeys, set: (v) => { formChange(reverseKeys, v); showKeys(); } },
+    { id: 'save', label: 'SAVE GAME', disabled: () => (review ? 'Review starts are not recorded' : screen instanceof Game && screen.phase !== 'play' ? 'Save game works only during play' : ''),
+      act: () => { saveButton.click(); menu.message = status.textContent.replace(/[()]/g, ''); } },
+    { id: 'suspend', label: 'SUSPEND RUN', disabled: () => suspendReason() || '', act: () => { openSettings(); requestSuspend(); } },
+    { id: 'restart', label: 'RESTART', act: () => restartButton.click() },
+    { id: 'end', label: 'END GAME', act: () => endButton.click() },
+    { id: 'settings', label: 'ALL SETTINGS', act: () => openSettings() },
+  ]);
+  menu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES - ESC RESUMES';
+  function openMenu(message) {
+    menuOpen = true; menu.open(message); canvas.style.cursor = 'default';
+    menuLive.textContent = 'Paused. ' + (message ? message + '. ' : '') + menu.describe() + '. Arrow keys choose, Enter selects, Escape resumes.';
+  }
+  function closeMenu() { if (!menuOpen) return; menuOpen = false; canvas.style.cursor = ''; menuLive.textContent = ''; }
+  // Run a menu change; redraw and say the selected row if the menu is still up.
+  function menuDo(fn) {
+    const before = menu.index;
+    fn();
+    if (!menuOpen) return;
+    menuLive.textContent = (menu.message && menu.index === before ? menu.message + '. ' : '') + menu.describe();
+    draw();
+  }
+  // The full options window, over the paused game; Escape there comes back to the menu.
+  function openSettings() {
+    closeMenu();
+    showPanel('Paused', 'All settings. Resume continues the game; Escape goes back to the pause menu.', 'Resume');
+    draw();
+  }
+  function menuKey(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;          // browser shortcuts first, as always
+    const code = e.code, bound = actionForKey(settings.keys, code);
+    let done = true;
+    if (code === 'Escape' && resumeTimer) { win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; menuDo(() => { menu.message = 'Staying paused'; }); }
+    else if (code === 'Escape' || (bound === 'pause' && !e.repeat)) resume();
+    else if (code === 'ArrowUp' || code === 'KeyW') menuDo(() => menu.move(-1));
+    else if (code === 'ArrowDown' || code === 'KeyS') menuDo(() => menu.move(1));
+    else if (code === 'ArrowLeft' || code === 'KeyA') menuDo(() => menu.change(-1));
+    else if (code === 'ArrowRight' || code === 'KeyD') menuDo(() => menu.change(1));
+    else if ((code === 'Enter' || code === 'NumpadEnter' || code === 'Space') && !e.repeat) menuDo(() => menu.activate());
+    else if (bound === 'toggleRenderer' && !e.repeat) menuDo(() => toggleRenderer());
+    else if (Object.hasOwn({ '-': 1, '_': 1, '=': 1, '+': 1 }, e.key)) menuDo(() => volumeKey(e.key === '-' || e.key === '_' ? -1 : 1));
+    else done = false;
+    if (done) e.preventDefault();
+  }
+  // A point on the canvas in the game frame's coordinates.
+  function framePoint(e) {
+    const r = canvas.getBoundingClientRect(), f = screenFrame(screen), v = viewport(canvas.width, canvas.height, f);
+    const px = (e.clientX - r.left) * canvas.width / r.width, py = (e.clientY - r.top) * canvas.height / r.height;
+    return { x: (px - v.ox) / v.scale + f.left, y: (py - v.oy) / v.scale + f.top };
+  }
+  function menuHover(e) {
+    const p = framePoint(e), h = menu.hit(p.x, p.y);
+    if (h && h.index !== menu.index) menuDo(() => menu.select(h.index));
+  }
+  function menuClick(e) {
+    const p = framePoint(e), h = menu.hit(p.x, p.y);
+    if (!h) return;
+    unlockAudio();
+    menuDo(() => { menu.select(h.index); if (h.part === 'left') menu.change(-1); else if (h.part === 'right') menu.change(1); else menu.activate(); });
+  }
+
   // ---- sound ----------------------------------------------------------------------------------
   function showAudioState() {
     const s = audio.state;
@@ -613,7 +708,6 @@ export function startApp(data, win = window, soundPack = null) {
   }
   function unlockAudio() { audio.unlock(); showAudioState(); }
   // Original -/+ keys: the volume in eight steps (SKVolume 0..8), here the master volume.
-  const VOLUME_STEPS = [0, 13, 25, 38, 50, 63, 75, 88, 100];
   function volumeKey(dir) {
     const v = settings.masterVolume;
     const next = dir < 0 ? [...VOLUME_STEPS].reverse().find((x) => x < v) ?? 0 : VOLUME_STEPS.find((x) => x > v) ?? 100;
@@ -633,13 +727,17 @@ export function startApp(data, win = window, soundPack = null) {
     draw();
   }
   function draw(advanced = false) {
-    if (screen) display.draw(ctx, screen, { overlay: screen instanceof TitleSequence ? brand.lines : null, advanced });
+    if (screen) {
+      display.draw(ctx, screen, { overlay: screen instanceof TitleSequence ? brand.lines : null, advanced });
+      if (menuOpen && screen instanceof Game) display.drawPauseMenu(ctx, screen, menu.lines());
+    }
     else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   }
 
   function resume() {
     if (suspendBusy) return;                       // a suspend or a restore is being checked
     if (resumeTimer) { win.clearTimeout(resumeTimer); resumeTimer = null; }
+    closeMenu();
     paused = false; pausedBy = null; showOverlay(false); input.clear(); gamepad.clear(); acc = 0; last = null;
     unlockAudio(); audio.resume(); canvas.focus(); capture(); describe();
   }
@@ -648,6 +746,7 @@ export function startApp(data, win = window, soundPack = null) {
   function maybeAutoResume() {
     if (!settings.autoResume || !paused || pausedBy !== 'focus' || resumeTimer || doc.hidden) return;
     text.textContent = 'Resuming in one second… (press Resume now, or Escape to stay paused)';
+    if (menuOpen) { menu.message = 'Resuming in one second - Esc stays paused'; draw(); }
     resumeTimer = win.setTimeout(() => { resumeTimer = null; if (paused && pausedBy === 'focus' && !doc.hidden && doc.hasFocus()) resume(); }, 1000);
   }
 
@@ -658,6 +757,7 @@ export function startApp(data, win = window, soundPack = null) {
     canvas.inert = shown;
   }
   function showPanel(title, body, button) {
+    closeMenu();                                   // the options window and the pause menu never show together
     heading.textContent = title;
     text.textContent = body;
     primary.textContent = button;
@@ -752,7 +852,10 @@ export function startApp(data, win = window, soundPack = null) {
     dragging = false;
     if (doc.pointerLockElement === canvas) doc.exitPointerLock();
     audio.suspend();                               // stop now; nothing is kept to play later
-    showPanel('Paused', reason + ' Nothing happens while paused; select Resume to continue.', 'Resume');
+    // A game pauses to the vector pause menu (M6B); the title, level select and name entry keep the
+    // options window.
+    if (screen instanceof Game) openMenu(by === 'user' ? '' : reason.replace(/\.$/, ''));
+    else showPanel('Paused', reason + ' Nothing happens while paused; select Resume to continue.', 'Resume');
     draw();
   }
 
@@ -868,6 +971,7 @@ export function startApp(data, win = window, soundPack = null) {
   });
   endButton.addEventListener('click', () => {
     if (!(screen instanceof Game)) return;
+    closeMenu();
     screen.quit();                                // GameLoop.c: Q, Escape or Return ends the game
     paused = false;
     showOverlay(false);
@@ -908,6 +1012,7 @@ export function startApp(data, win = window, soundPack = null) {
   soundPlay.addEventListener('click', () => { audio.preview(soundCheck.value); showAudioState(); });
 
   canvas.addEventListener('mousedown', (e) => {
+    if (menuOpen) { e.preventDefault(); if (e.button === 0) menuClick(e); return; }
     if (paused || !screen) return;
     e.preventDefault();
     unlockAudio();
@@ -922,10 +1027,12 @@ export function startApp(data, win = window, soundPack = null) {
     if (!(screen instanceof Game) && screen && !paused && overlay.hidden && e.button === 0) pending.click = true;   // mouseUp starts, chooses, picks
   });
   doc.addEventListener('mousemove', (e) => {
+    if (menuOpen) { if (e.target === canvas) menuHover(e); return; }
     if (paused || !screen) return;
     if (doc.pointerLockElement === canvas || dragging) input.mouseMove(e.movementX, e.movementY);
   });
   canvas.addEventListener('wheel', (e) => {
+    if (menuOpen) { e.preventDefault(); if (e.deltaY) menuDo(() => menu.move(Math.sign(e.deltaY))); return; }
     if (paused || !screen) return;
     e.preventDefault();
     if (!settings.wheel && screen instanceof Game) return;
@@ -937,6 +1044,11 @@ export function startApp(data, win = window, soundPack = null) {
   // The order of the rules is in routing.mjs keyRoute: browser shortcuts first, always.
   win.addEventListener('keydown', (e) => {
     if (e.key === 'Meta') input.releaseKeys();      // macOS: no key-up arrives for keys let go while Cmd is down
+    if (menuOpen && paused && screen instanceof Game && !suspendBusy) { menuKey(e); return; }
+    // Escape in the full options window of a paused game goes back to the pause menu.
+    if (e.code === 'Escape' && !overlay.hidden && paused && screen instanceof Game && !capturing && !suspendBusy && !confirmAction && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault(); showOverlay(false); openMenu(''); draw(); return;
+    }
     const active = !!screen && !paused && overlay.hidden;
     const inField = !!(e.target && /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox');
     const bound = actionForKey(settings.keys, e.code);
@@ -987,7 +1099,8 @@ export function startApp(data, win = window, soundPack = null) {
     gamepad,
     get audioClock() { return audioClock; },
     get brand() { return brand; },
-    records, settings, review, input, pause, audio, display, storageProblems: storage.problems, toggleRenderer, frameBudget,
+    records, settings, review, input, pause, audio, display, storageProblems: storage.problems, toggleRenderer, frameBudget, openSettings,
+    get menu() { return { open: menuOpen, row: menu.row.id, message: menu.message, rows: menu.rows.map((r) => r.id), value: menu.valueOf(menu.row) }; },
   };
 
   settingsToForm();

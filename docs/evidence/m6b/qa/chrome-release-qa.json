@@ -97,13 +97,13 @@
    "area": "suspend",
    "check": "a run suspended by the accepted M4B build (5befa58) is listed and resumes in this build to the same state",
    "result": "pass",
-   "detail": "level 1, 113 steps, state 765504ddef6ec97d → 765504ddef6ec97d"
+   "detail": "level 1, 113 steps, state 417977689dff397b → 417977689dff397b"
   },
   {
    "area": "console",
    "check": "the M4B comparison page and hosted preview (old build)",
    "result": "info",
-   "detail": "http://127.0.0.1:56302/m4b-index.html error: Failed to load resource: the server responded with a status of 404 (Not Found) | not found: /favicon.ico"
+   "detail": "http://127.0.0.1:57885/m4b-index.html error: Failed to load resource: the server responded with a status of 404 (Not Found) | not found: /favicon.ico"
   },
   {
    "area": "console",

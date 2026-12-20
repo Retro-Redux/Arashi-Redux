@@ -9,7 +9,8 @@
 //                    arrival, title, demo, level select, game over) and a contact sheet
 //   motion <dir>     MP4: each appearance (20 s around the level-1 fly-through), a 2x2 comparison, and
 //                    a live-switching reel (R every 2.5 s)
-//   settings <dir>   page screenshots of the shared settings (main menu and pause menu)
+//   settings <dir>   page screenshots of the options window (start dialog, and All settings from a pause)
+//                    and of the in-game vector pause menu in Classic and in each appearance
 // Usage: NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs <mode> <dir>
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -131,7 +132,7 @@ async function shellMoments(dir) {
   await page.keyboard.press('Space');
   await page.waitForFunction(() => window.__arashi.game);
   await page.evaluate(() => { window.__arashi.game.hero.score = 52000; window.__arashi.pause('Evidence capture.', 'user'); });
-  await page.click('#end-game');
+  await page.evaluate(() => document.getElementById('end-game').click());     // End game (the pause menu's row does the same)
   await page.waitForFunction(() => window.__arashi.screen.constructor.name === 'GameOver' && window.__arashi.screen.stage === 'initials', null, { timeout: 40000 });
   await page.waitForTimeout(600);
   await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
@@ -215,12 +216,24 @@ async function settingsShots(dir) {
   await page.click('#primary');
   await page.waitForFunction(() => window.__arashi.game && window.__arashi.game.phase === 'play', null, { timeout: 30000 });
   await page.waitForTimeout(2500);
+  // The in-game pause menu (Escape), in Classic and the three appearances (Right on the Look row).
   await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: `${dir}/pause-menu-classic.png` });
+  await page.keyboard.press('ArrowDown');
+  for (const name of ['spectral', 'glass', 'rails']) {
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${dir}/pause-menu-${name}.png` });
+  }
+  // All settings: the options window over the paused game.
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
   await page.selectOption('#appearance', 'B');
   await page.selectOption('#redux-background', 'stars');
   await page.waitForTimeout(300);
   await page.evaluate(() => document.getElementById('display-options').scrollIntoView({ block: 'center' }));
-  await page.screenshot({ path: `${dir}/settings-pause-menu.png` });
+  await page.screenshot({ path: `${dir}/settings-from-pause.png` });
 }
 
 if (mode === 'stills') {
