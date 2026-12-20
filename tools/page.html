@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arashi Redux — Classic (M5 candidate build)</title>
+<title>Arashi Redux (M6B candidate build)</title>
 <link rel="icon" href="data:,">
 <style>
 :root{color-scheme:dark;--ink:#e6e8ee;--dim:#9aa3b5;--edge:#2c3445;--panel:#10141d;--accent:#ffe14d}
@@ -70,11 +70,15 @@ summary{cursor:pointer;color:var(--ink)}
 pre{white-space:pre-wrap;font-size:.75rem;max-height:14rem;overflow:auto;border:1px solid var(--edge);padding:.5rem}
 footer{width:min(100vw,60rem);padding:.4rem .75rem;font-size:.8rem;color:var(--dim);display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap}
 a{color:#8bd5ff}
+#renderer-toast{position:absolute;top:.5rem;right:.6rem;z-index:1;pointer-events:none;font-size:.8rem;padding:.1rem .5rem;color:var(--ink);background:rgba(0,0,0,.6);border:1px solid var(--edge)}
+#display-preview{display:block;width:100%;max-width:12rem;aspect-ratio:4/3;height:auto;margin:.2rem 0;background:#000;border:1px solid var(--edge);cursor:default}
+#renderer-state{color:var(--ink)}
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="screen" width="640" height="480" tabindex="0" aria-label="Arashi playfield"></canvas>
+  <div id="renderer-toast" role="status" aria-live="polite" hidden></div>
   <div id="overlay">
     <div id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-heading" aria-describedby="panel-text">
       <div id="panel-head"><h1 id="panel-heading">Arashi Redux</h1>
@@ -95,14 +99,15 @@ a{color:#8bd5ff}
       <div id="panel-columns">
       <details id="how-to-play"><summary>How to play: moving, firing, menus, high score, volume, display</summary>
       <dl>
-        <dt>Move</dt><dd>Mouse (captured on Start; or hold the left button and drag), wheel, keys or gamepad (stick or D-pad). "Right" turns clockwise, as in the original.</dd>
+        <dt>Move</dt><dd>Mouse (captured on Start; or hold the left button and drag), wheel, keys or gamepad (stick or D-pad). By default right moves the ship right along the bottom of the field, where it starts; the original rotary setting ("right" turns clockwise) is under Controls.</dd>
         <dt>Fire, superzapper, pause</dt><dd>See Controls below (defaults: Space / left button, E / right button, P / middle button). Escape always pauses. Holding fire repeats, as in the original.</dd>
+        <dt>Classic / Redux</dt><dd>R (Toggle Classic / Redux under Controls) switches the picture at once, in play, between levels or on the title: the game itself is not affected.</dd>
         <dt>Title / level select</dt><dd>Click, any key or A: on. Q, Return or B: back. Level select scrolls with the mouse, wheel, left / right keys or D-pad.</dd>
         <dt>High score</dt><dd>Type up to five letters, or turn the letter ring (mouse, wheel or D-pad) and click or press A; B deletes; Return or Start finishes.</dd>
         <dt>Volume</dt><dd>- and + (as in the original), or the sound settings below.</dd>
-        <dt>Display</dt><dd>Look: Classic is the original renderer; Redux adds glow, line weight, particles and optional trails. The background and the title are separate choices. "Original look" gives the exact 1.1.1 presentation. Reduce flashing never hides anything; it only changes how fast colours may change. It is not a guarantee for photosensitive players.</dd>
+        <dt>Display</dt><dd>Classic is the original renderer. Redux redraws the same game in one of three appearances: Spectral, Glass or Rails, on a backdrop of your choice. "Original look" gives the exact 1.1.1 presentation. Reduce motion stops decorative movement; Reduce flashing never hides anything, it only changes how fast colours may change. Neither is a guarantee for photosensitive players.</dd>
       </dl>
-      <p class="hint">Rotary control works like an arcade spinner: "clockwise" is leftward along the bottom of the field, where the ship starts. If left and right feel swapped, pick "left turns clockwise" (and tick Reverse for the keys) or use Directional.</p>
+      <p class="hint">The original's rotary control works like an arcade spinner: "clockwise" is leftward along the bottom of the field, where the ship starts. For that, pick "right turns clockwise" and untick "right moves right" for the keys.</p>
       </details>
       <fieldset id="shell-options">
         <legend>Game</legend>
@@ -148,8 +153,8 @@ a{color:#8bd5ff}
         </div>
         <div class="row">
           <label>Mouse <select id="mouse-mode">
-            <option value="right-clockwise">Rotary: right turns clockwise (original default)</option>
-            <option value="left-clockwise">Rotary: left turns clockwise</option>
+            <option value="left-clockwise">Rotary: left turns clockwise, right moves right at the bottom (default)</option>
+            <option value="right-clockwise">Rotary: right turns clockwise (original)</option>
             <option value="up-clockwise">Rotary: up turns clockwise</option>
             <option value="down-clockwise">Rotary: down turns clockwise</option>
             <option value="directional">Directional: ship follows the mouse (easier)</option>
@@ -160,7 +165,7 @@ a{color:#8bd5ff}
           </select></label>
         </div>
         <div class="row">
-          <label><input id="reverse-keys" type="checkbox"> Reverse left / right keys and gamepad</label>
+          <label><input id="reverse-keys" type="checkbox" checked> Keyboard / gamepad: right moves right at the bottom (default; untick for the original clockwise "right")</label>
           <label><input id="wheel" type="checkbox" checked> Wheel moves the ship</label>
           <label><input id="reverse-wheel" type="checkbox"> Reverse the wheel</label>
           <label>Autofire <select id="autofire">
@@ -189,35 +194,51 @@ a{color:#8bd5ff}
           <label><input id="auto-resume" type="checkbox"> Resume by itself one second after the window comes back (pausing by hand still needs Resume)</label>
         </div>
       </fieldset>
-      <fieldset id="display-options" class="row">
+      <fieldset id="display-options">
         <legend>Display</legend>
-        <label>Look <select id="look">
-          <option value="classic">Classic: hard vectors (original)</option>
-          <option value="redux">Redux: enhanced vectors</option>
-        </select></label>
-        <label>Background <select id="background">
-          <option value="dynamic">Dynamic: level colour and rim echoes (default)</option>
-          <option value="subtle">Subtle</option>
-          <option value="black">Black (original)</option>
-        </select></label>
-        <label>Glow <input id="glow" type="range" min="0" max="100" step="5" value="40"></label>
-        <label>Lines <input id="thickness" type="range" min="50" max="300" step="5" value="125"></label>
-        <label>Particles <input id="particles" type="range" min="0" max="100" step="5" value="40"></label>
-        <label>Trails <input id="trails" type="range" min="0" max="60" step="5" value="0"></label>
-        <label>Reduce flashing <select id="reduce-flashing">
-          <option value="auto">Auto: no full-screen flashes when the system asks for reduced motion</option>
-          <option value="strict">No full-screen flashes</option>
-          <option value="on">Gentle: flashes fade in and out</option>
-          <option value="off">Off: flashes as in the original</option>
-        </select></label>
-        <label>Title <select id="title-treatment">
-          <option value="outline">Arashi Redux (default)</option>
-          <option value="classic">Original Arashi title</option>
-          <option value="rule">Alternative A: rule + small REDUX</option>
-          <option value="segment">Alternative C: segment-style REDUX</option>
-        </select></label>
-        <button id="preset-original" type="button">Original look</button>
-        <button id="preset-default" type="button">Default look</button>
+        <p id="renderer-state" class="hint" role="status"></p>
+        <div class="row">
+          <label>Redux appearance <select id="appearance">
+            <option value="A">Spectral</option>
+            <option value="B">Glass</option>
+            <option value="C">Rails</option>
+          </select></label>
+          <label>Redux background <select id="redux-background">
+            <option value="black">Black (default)</option>
+            <option value="stars">Deep-space starfield</option>
+            <option value="nebula">Nebula clouds</option>
+            <option value="aurora">Ion aurora</option>
+          </select></label>
+        </div>
+        <canvas id="display-preview" width="320" height="240" aria-label="Preview of the selected Redux appearance"></canvas>
+        <div class="row">
+          <label>Classic background <select id="background">
+            <option value="dynamic">Dynamic: level colour and rim echoes (default)</option>
+            <option value="subtle">Subtle</option>
+            <option value="black">Black (original)</option>
+          </select></label>
+          <label>Reduce motion <select id="reduce-motion">
+            <option value="auto">Auto: as the system asks (default)</option>
+            <option value="on">On: no decorative motion, trails or added flashes</option>
+          </select></label>
+          <label>Reduce flashing <select id="reduce-flashing">
+            <option value="auto">Auto: no full-screen flashes when reduced motion is on</option>
+            <option value="strict">No full-screen flashes</option>
+            <option value="on">Gentle: flashes fade in and out</option>
+            <option value="off">Off: flashes as in the original</option>
+          </select></label>
+          <label><input id="decor-fallback" type="checkbox" checked> Lighten Redux decorations if the frame rate drops</label>
+          <label>Title <select id="title-treatment">
+            <option value="outline">Arashi Redux (default)</option>
+            <option value="classic">Original Arashi title</option>
+            <option value="rule">Alternative A: rule + small REDUX</option>
+            <option value="segment">Alternative C: segment-style REDUX</option>
+          </select></label>
+        </div>
+        <div class="row">
+          <button id="preset-original" type="button">Original look</button>
+          <button id="preset-default" type="button">Restore display defaults</button>
+        </div>
       </fieldset>
       <fieldset id="sound-options" class="row">
         <legend>Sound</legend>
@@ -249,7 +270,7 @@ a{color:#8bd5ff}
     </div>
   </div>
 </div>
-<footer><span id="note"></span><span id="info" aria-live="off"></span><span>M5 candidate build · not a release</span></footer>
+<footer><span id="note"></span><span id="info" aria-live="off"></span><span>M6B candidate build · not a release</span></footer>
 <script>
 __SCRIPT__
 </script>

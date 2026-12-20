@@ -12,13 +12,15 @@
 //   5. Escape, or the pause action, pauses a screen that is running (on the name entry only Escape:
 //      every letter types there, Highscores.c GetInitials).
 //   6. Nothing else while the options panel or a pause is up.
-//   7. The game: bound keys; the screens around it: name entry, Q / Return back, the level select's
+//   7. The renderer toggle key (M6B, R by default) on a running title, level select or game, never on
+//      the name entry (every letter types there). Not a game input: it never reaches the run.
+//   8. The game: bound keys; the screens around it: name entry, Q / Return back, the level select's
 //      scroll, any other key starts.
 // ev: { code, key, ctrl, alt, meta, repeat, inField }. ctx: { capturing, resumePending, screen
 // ('none' | 'title' | 'select' | 'game' | 'gameover'), active (a screen running, no panel up),
 // bound (the key's action or null), reverseKeys }.
 // Returns { route, prevent, ... }: route is one of browser, capture, stay-paused, volume, pause,
-// ignore, game, type, quit, scroll (with dir), start.
+// ignore, toggle-renderer, game, type, quit, scroll (with dir), start.
 const VOLUME_STEP = { '-': -1, '_': -1, '=': 1, '+': 1 };   // GameEvent.c: SKVolume(volume -/+ 1)
 
 export function keyRoute(ev, ctx) {
@@ -29,6 +31,7 @@ export function keyRoute(ev, ctx) {
   const typing = ctx.screen === 'gameover' && ctx.active;
   if (ev.code === 'Escape' || (ctx.bound === 'pause' && !typing)) return ctx.active ? { route: 'pause', prevent: true } : { route: 'ignore', prevent: false };
   if (!ctx.active) return { route: 'ignore', prevent: false };
+  if (ctx.bound === 'toggleRenderer' && !typing) return ev.repeat ? { route: 'ignore', prevent: true } : { route: 'toggle-renderer', prevent: true };
   if (ctx.screen === 'game') return { route: 'game', prevent: !!ctx.bound };
   if (ctx.screen === 'gameover') return { route: 'type', prevent: true };
   if (ev.code === 'KeyQ' || ev.code === 'Enter' || ev.code === 'NumpadEnter') return { route: 'quit', prevent: true };

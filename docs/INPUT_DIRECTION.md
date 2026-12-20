@@ -24,3 +24,5 @@
 - The wheel has its own reverse option; "Reverse keys" covers keys and gamepad directions.
 - A gamepad moves the ship digitally, like keys.
 - The default mouse setting is still the original rotary one; the owner's choice above is still open.
+
+**Since M6B (docs/M6B_PRODUCTION_REDUX.md):** the game uses option 2 above, the steering correction the owner reviewed in the M6 playable candidate (cba7b82): rotary "left turns clockwise" for the mouse, and keyboard / gamepad "right moves right at the bottom" (the stored `reverseKeys` is true). Settings v7 applies it once to earlier settings (the original "right turns clockwise" becomes "left turns clockwise"; directional and vertical mouse modes, sensitivity, bindings and the wheel stay; the keys follow the screen). Earlier records did not say whether a choice was deliberate, so a player who had picked the original pair on purpose picks it again once. The level select's direction no longer follows the gameplay steering: Right always raises the level. The original rotary pair remains one choice away (Mouse: "Rotary: right turns clockwise (original)", and untick the keyboard box).

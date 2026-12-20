@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arashi Redux — Classic (M5 candidate build)</title>
+<title>Arashi Redux (M6B candidate build)</title>
 <link rel="icon" href="data:,">
 <style>
 :root{color-scheme:dark;--ink:#e6e8ee;--dim:#9aa3b5;--edge:#2c3445;--panel:#10141d;--accent:#ffe14d}
@@ -70,11 +70,15 @@ summary{cursor:pointer;color:var(--ink)}
 pre{white-space:pre-wrap;font-size:.75rem;max-height:14rem;overflow:auto;border:1px solid var(--edge);padding:.5rem}
 footer{width:min(100vw,60rem);padding:.4rem .75rem;font-size:.8rem;color:var(--dim);display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap}
 a{color:#8bd5ff}
+#renderer-toast{position:absolute;top:.5rem;right:.6rem;z-index:1;pointer-events:none;font-size:.8rem;padding:.1rem .5rem;color:var(--ink);background:rgba(0,0,0,.6);border:1px solid var(--edge)}
+#display-preview{display:block;width:100%;max-width:12rem;aspect-ratio:4/3;height:auto;margin:.2rem 0;background:#000;border:1px solid var(--edge);cursor:default}
+#renderer-state{color:var(--ink)}
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="screen" width="640" height="480" tabindex="0" aria-label="Arashi playfield"></canvas>
+  <div id="renderer-toast" role="status" aria-live="polite" hidden></div>
   <div id="overlay">
     <div id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-heading" aria-describedby="panel-text">
       <div id="panel-head"><h1 id="panel-heading">Arashi Redux</h1>
@@ -95,14 +99,15 @@ a{color:#8bd5ff}
       <div id="panel-columns">
       <details id="how-to-play"><summary>How to play: moving, firing, menus, high score, volume, display</summary>
       <dl>
-        <dt>Move</dt><dd>Mouse (captured on Start; or hold the left button and drag), wheel, keys or gamepad (stick or D-pad). "Right" turns clockwise, as in the original.</dd>
+        <dt>Move</dt><dd>Mouse (captured on Start; or hold the left button and drag), wheel, keys or gamepad (stick or D-pad). By default right moves the ship right along the bottom of the field, where it starts; the original rotary setting ("right" turns clockwise) is under Controls.</dd>
         <dt>Fire, superzapper, pause</dt><dd>See Controls below (defaults: Space / left button, E / right button, P / middle button). Escape always pauses. Holding fire repeats, as in the original.</dd>
+        <dt>Classic / Redux</dt><dd>R (Toggle Classic / Redux under Controls) switches the picture at once, in play, between levels or on the title: the game itself is not affected.</dd>
         <dt>Title / level select</dt><dd>Click, any key or A: on. Q, Return or B: back. Level select scrolls with the mouse, wheel, left / right keys or D-pad.</dd>
         <dt>High score</dt><dd>Type up to five letters, or turn the letter ring (mouse, wheel or D-pad) and click or press A; B deletes; Return or Start finishes.</dd>
         <dt>Volume</dt><dd>- and + (as in the original), or the sound settings below.</dd>
-        <dt>Display</dt><dd>Look: Classic is the original renderer; Redux adds glow, line weight, particles and optional trails. The background and the title are separate choices. "Original look" gives the exact 1.1.1 presentation. Reduce flashing never hides anything; it only changes how fast colours may change. It is not a guarantee for photosensitive players.</dd>
+        <dt>Display</dt><dd>Classic is the original renderer. Redux redraws the same game in one of three appearances: Spectral, Glass or Rails, on a backdrop of your choice. "Original look" gives the exact 1.1.1 presentation. Reduce motion stops decorative movement; Reduce flashing never hides anything, it only changes how fast colours may change. Neither is a guarantee for photosensitive players.</dd>
       </dl>
-      <p class="hint">Rotary control works like an arcade spinner: "clockwise" is leftward along the bottom of the field, where the ship starts. If left and right feel swapped, pick "left turns clockwise" (and tick Reverse for the keys) or use Directional.</p>
+      <p class="hint">The original's rotary control works like an arcade spinner: "clockwise" is leftward along the bottom of the field, where the ship starts. For that, pick "right turns clockwise" and untick "right moves right" for the keys.</p>
       </details>
       <fieldset id="shell-options">
         <legend>Game</legend>
@@ -148,8 +153,8 @@ a{color:#8bd5ff}
         </div>
         <div class="row">
           <label>Mouse <select id="mouse-mode">
-            <option value="right-clockwise">Rotary: right turns clockwise (original default)</option>
-            <option value="left-clockwise">Rotary: left turns clockwise</option>
+            <option value="left-clockwise">Rotary: left turns clockwise, right moves right at the bottom (default)</option>
+            <option value="right-clockwise">Rotary: right turns clockwise (original)</option>
             <option value="up-clockwise">Rotary: up turns clockwise</option>
             <option value="down-clockwise">Rotary: down turns clockwise</option>
             <option value="directional">Directional: ship follows the mouse (easier)</option>
@@ -160,7 +165,7 @@ a{color:#8bd5ff}
           </select></label>
         </div>
         <div class="row">
-          <label><input id="reverse-keys" type="checkbox"> Reverse left / right keys and gamepad</label>
+          <label><input id="reverse-keys" type="checkbox" checked> Keyboard / gamepad: right moves right at the bottom (default; untick for the original clockwise "right")</label>
           <label><input id="wheel" type="checkbox" checked> Wheel moves the ship</label>
           <label><input id="reverse-wheel" type="checkbox"> Reverse the wheel</label>
           <label>Autofire <select id="autofire">
@@ -189,35 +194,51 @@ a{color:#8bd5ff}
           <label><input id="auto-resume" type="checkbox"> Resume by itself one second after the window comes back (pausing by hand still needs Resume)</label>
         </div>
       </fieldset>
-      <fieldset id="display-options" class="row">
+      <fieldset id="display-options">
         <legend>Display</legend>
-        <label>Look <select id="look">
-          <option value="classic">Classic: hard vectors (original)</option>
-          <option value="redux">Redux: enhanced vectors</option>
-        </select></label>
-        <label>Background <select id="background">
-          <option value="dynamic">Dynamic: level colour and rim echoes (default)</option>
-          <option value="subtle">Subtle</option>
-          <option value="black">Black (original)</option>
-        </select></label>
-        <label>Glow <input id="glow" type="range" min="0" max="100" step="5" value="40"></label>
-        <label>Lines <input id="thickness" type="range" min="50" max="300" step="5" value="125"></label>
-        <label>Particles <input id="particles" type="range" min="0" max="100" step="5" value="40"></label>
-        <label>Trails <input id="trails" type="range" min="0" max="60" step="5" value="0"></label>
-        <label>Reduce flashing <select id="reduce-flashing">
-          <option value="auto">Auto: no full-screen flashes when the system asks for reduced motion</option>
-          <option value="strict">No full-screen flashes</option>
-          <option value="on">Gentle: flashes fade in and out</option>
-          <option value="off">Off: flashes as in the original</option>
-        </select></label>
-        <label>Title <select id="title-treatment">
-          <option value="outline">Arashi Redux (default)</option>
-          <option value="classic">Original Arashi title</option>
-          <option value="rule">Alternative A: rule + small REDUX</option>
-          <option value="segment">Alternative C: segment-style REDUX</option>
-        </select></label>
-        <button id="preset-original" type="button">Original look</button>
-        <button id="preset-default" type="button">Default look</button>
+        <p id="renderer-state" class="hint" role="status"></p>
+        <div class="row">
+          <label>Redux appearance <select id="appearance">
+            <option value="A">Spectral</option>
+            <option value="B">Glass</option>
+            <option value="C">Rails</option>
+          </select></label>
+          <label>Redux background <select id="redux-background">
+            <option value="black">Black (default)</option>
+            <option value="stars">Deep-space starfield</option>
+            <option value="nebula">Nebula clouds</option>
+            <option value="aurora">Ion aurora</option>
+          </select></label>
+        </div>
+        <canvas id="display-preview" width="320" height="240" aria-label="Preview of the selected Redux appearance"></canvas>
+        <div class="row">
+          <label>Classic background <select id="background">
+            <option value="dynamic">Dynamic: level colour and rim echoes (default)</option>
+            <option value="subtle">Subtle</option>
+            <option value="black">Black (original)</option>
+          </select></label>
+          <label>Reduce motion <select id="reduce-motion">
+            <option value="auto">Auto: as the system asks (default)</option>
+            <option value="on">On: no decorative motion, trails or added flashes</option>
+          </select></label>
+          <label>Reduce flashing <select id="reduce-flashing">
+            <option value="auto">Auto: no full-screen flashes when reduced motion is on</option>
+            <option value="strict">No full-screen flashes</option>
+            <option value="on">Gentle: flashes fade in and out</option>
+            <option value="off">Off: flashes as in the original</option>
+          </select></label>
+          <label><input id="decor-fallback" type="checkbox" checked> Lighten Redux decorations if the frame rate drops</label>
+          <label>Title <select id="title-treatment">
+            <option value="outline">Arashi Redux (default)</option>
+            <option value="classic">Original Arashi title</option>
+            <option value="rule">Alternative A: rule + small REDUX</option>
+            <option value="segment">Alternative C: segment-style REDUX</option>
+          </select></label>
+        </div>
+        <div class="row">
+          <button id="preset-original" type="button">Original look</button>
+          <button id="preset-default" type="button">Restore display defaults</button>
+        </div>
       </fieldset>
       <fieldset id="sound-options" class="row">
         <legend>Sound</legend>
@@ -606,9 +627,9 @@ Public License instead of this License.</pre></details>
     </div>
   </div>
 </div>
-<footer><span id="note"></span><span id="info" aria-live="off"></span><span>M5 candidate build · not a release</span></footer>
+<footer><span id="note"></span><span id="info" aria-live="off"></span><span>M6B candidate build · not a release</span></footer>
 <script>
-// Arashi Redux, Classic (M3C). Licensed under the GNU GPL version 2 only; see "Credits and licences".
+// Arashi Redux, M6B candidate (Classic and Redux). Licensed under the GNU GPL version 2 only; see "Credits and licences".
 // Built by tools/build.mjs from the modules named below. Do not edit this file; edit src/ and rebuild.
 (function () {
 "use strict";
@@ -4792,6 +4813,1968 @@ class Display {
   }
 }
 
+// ---- src/render/fx/fxcore.mjs ----
+// SPDX-License-Identifier: GPL-2.0-only
+// M6A design lab (issue #22), shared parts of the reactive vector prototypes: the renderer clock,
+// the effects' own random generator, field-space projection, and the observer that turns what a
+// game step left behind into visual events.
+//
+// Everything here only READS the game. The observer compares the game's state after a step with what
+// it saw after the previous one (new explosions, new debris and new shots are recognised by object
+// identity; hero state and phase by value; the step's sound names by reading game.events). It never
+// calls a game method that changes anything, never uses the game's random generators, and adds no
+// events to the game. tests/m6a.test.mjs runs it on a read-only proxy of the game to prove that.
+
+
+
+// The renderer clock: three effect ticks per game step, i.e. the Macintosh tick rate the original
+// ran on (60.15 a second; one game step = 3 ticks). Effects move every tick, so they are smooth
+// between the game's 20.05 steps a second, while game objects stay exactly where the step put them.
+const FX_TICKS_PER_STEP = 3;
+const FX_TICK_MS = STEP_MS / FX_TICKS_PER_STEP;
+
+// mulberry32: the effects' own generator. Seeded, so a lab replay is identical every time; never the
+// game's VARandomGenerator or FastRandom.
+function fxRandom(seed) {
+  let s = seed >>> 0;
+  const next = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  next.range = (a, b) => a + (b - a) * next();
+  next.state = () => s;
+  return next;
+}
+
+const fxClamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const fxLerp = (a, b, t) => a + (b - a) * t;
+
+// 16-bit palette entry to 0..255 channels.
+function fxRgb(c) { return c ? [c[0] >> 8, c[1] >> 8, c[2] >> 8] : [0, 0, 0]; }
+// sRGB relative luminance of 0..255 channels.
+function fxLuminance(rgb) {
+  const f = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+}
+// Towards white ("neutral-hot" core), t 0..1.
+function fxHot(rgb, t) { return [rgb[0] + (255 - rgb[0]) * t, rgb[1] + (255 - rgb[1]) * t, rgb[2] + (255 - rgb[2]) * t]; }
+function fxCss(rgb, a = 1) { return `rgba(${rgb[0] | 0},${rgb[1] | 0},${rgb[2] | 0},${a.toFixed(3)})`; }
+
+// ---- field space ------------------------------------------------------------------------------
+// The field's outline (grid.outline) is the near rim in screen pixels; a point (X, Y) of that plane
+// seen at depth d is drawn where the game's own depth tables put it (createGrid, MakeSpots), but
+// without their integer truncation, so effects can sit between depths and lanes.
+function fxProject(g, X, Y, d) {
+  const o = g.outline, k = STARTDEPTH / (STARTDEPTH + d);
+  return [(X - o.xoff) * k + g.xcen + o.xoff, (Y - o.yoff) * k + g.ycen + o.yoff];
+}
+// From a screen point and its depth back to the outline plane.
+function fxUnproject(g, x, y, d) {
+  const o = g.outline, k = (STARTDEPTH + d) / STARTDEPTH;
+  return [(x - g.xcen - o.xoff) * k + o.xoff, (y - g.ycen - o.yoff) * k + o.yoff];
+}
+// Outline-plane point of a lane border position u (0..numsegs; fractions lie on the rim segment).
+function fxRimPoint(g, u) {
+  const o = g.outline, n = g.numsegs;
+  if (g.wraps) u = ((u % n) + n) % n; else u = fxClamp(u, 0, n);
+  const i = Math.min(Math.floor(u), n - 1), t = u - i;
+  return [fxLerp(o.x[i], o.x[i + 1], t), fxLerp(o.y[i], o.y[i + 1], t)];
+}
+// Screen point of lane border position u at depth d.
+function fxFieldPoint(g, u, d) { const p = fxRimPoint(g, u); return fxProject(g, p[0], p[1], d); }
+// The vanishing point: where every lane border meets at infinite depth.
+function fxCentre(g) { return [g.xcen + g.outline.xoff, g.ycen + g.outline.yoff]; }
+
+// Where on the field an explosion is: the game puts them on lane centres (grid.xc/yc), so the lane
+// and depth can be looked up exactly; anything else gets the nearest lane centre.
+const FX_SPOTS = new WeakMap();
+function fxLocate(g, x, y) {
+  let map = FX_SPOTS.get(g);
+  if (!map) {
+    map = new Map();
+    for (let d = 0; d <= DEPTH; d++) for (let i = 0; i < g.numsegs; i++) {
+      const k = g.xc[i][d] * 8192 + g.yc[i][d];
+      if (!map.has(k)) map.set(k, [i, d]);
+    }
+    FX_SPOTS.set(g, map);
+  }
+  const hit = map.get(x * 8192 + y);
+  if (hit) return { lane: hit[0], d: hit[1] };
+  let best = null, bd = Infinity;
+  for (let d = 0; d <= DEPTH; d += 2) for (let i = 0; i < g.numsegs; i++) {
+    const dx = g.xc[i][d] - x, dy = g.yc[i][d] - y, e = dx * dx + dy * dy;
+    if (e < bd) { bd = e; best = { lane: i, d }; }
+  }
+  return best || { lane: 0, d: 0 };
+}
+
+// ---- observation ------------------------------------------------------------------------------
+// The hero's screen position (centre of its lane segment at its depth).
+function fxHeroPoint(game) {
+  const g = game.grid, H = game.hero, d = H.state === HeroDropping || H.state === HeroPostMortem || H.state === HeroDisintegrating ? H.dropdepth : 0;
+  const l = Math.max(0, Math.min(g.numsegs - 1, H.lane));
+  return { x: (g.x[l][d] + g.x[l + 1][d]) / 2, y: (g.y[l][d] + g.y[l + 1][d]) / 2, lane: l, d, u: l + 0.5 };
+}
+
+// What kind of enemy an explosion most likely belongs to, from its colour and the step's sounds.
+// Only used to choose an effect's signature; a wrong guess changes a decoration, nothing else.
+function killKind(game, color, sounds) {
+  const L = game.level;
+  if (sounds.has('Blow')) return 'fuse';
+  if (L.spColor && L.spColor.includes(color) && !(L.shColor || []).includes(color)) return 'spike';
+  if (color === L.puColor) return 'pulsar';
+  if (color === L.flColor) return 'flipper';
+  if (L.fuColor && L.fuColor.includes(color)) return 'fuse';
+  return 'enemy';
+}
+
+class FxObserver {
+  constructor() { this.game = null; }
+
+  // A different game object (a new scene, a restart, a resumed suspended run) starts from scratch:
+  // whatever is on screen at that moment is taken as already seen, so nothing stale or replayed
+  // appears.
+  attach(game) {
+    this.game = game;
+    this.seen = new WeakSet();
+    for (const e of game.explosions || []) this.seen.add(e);
+    for (const c of game.cracks || []) this.seen.add(c);
+    for (const s of game.shots || []) this.seen.add(s);
+    this.frame = game.frameCounter;
+    this.phase = game.phase;
+    this.heroState = game.hero ? game.hero.state : HeroPlaying;
+    this.heroLane = game.hero ? game.hero.lane : 0;
+    this.heroRaw = game.hero ? game.hero.rawpos : 0;
+  }
+
+  // Call after every game step. Returns this step's visual events (an empty list when the game has
+  // not moved on). Never changes the game.
+  observe(game) {
+    if (game !== this.game) { this.attach(game); return [{ type: 'reset' }]; }
+    if (game.frameCounter === this.frame) return [];
+    this.frame = game.frameCounter;
+    const out = [], g = game.grid, H = game.hero, sounds = new Set(game.events || []);
+    const playing = g && game.fieldVisible !== undefined;
+    if (playing) {
+      for (const s of game.shots) if (!this.seen.has(s)) { this.seen.add(s); out.push({ type: 'fire', lane: s.lane }); }
+      for (const e of game.explosions) {
+        if (this.seen.has(e)) continue;
+        this.seen.add(e);
+        const at = fxLocate(g, e.x, e.y);
+        out.push({ type: 'kill', x: e.x, y: e.y, lane: at.lane, d: at.d, size: e.size, color: e.color, kind: killKind(game, e.color, sounds) });
+      }
+      let debris = 0;
+      for (const c of game.cracks) if (!this.seen.has(c)) { this.seen.add(c); debris++; }
+      if (sounds.has('ZZSuperZap')) out.push({ type: 'zap' });
+      const was = this.heroState, now = H.state;
+      if (was !== now) {
+        if (now === HeroDropping) out.push({ type: 'capture', ...fxHeroPoint(game) });
+        else if ((now === HeroPostMortem || now === HeroDisintegrating) && (was === HeroPlaying || was === HeroDropping || was === HeroFlying)) {
+          out.push({ type: 'death', cause: sounds.has('PhazerOut') ? 'plasma' : sounds.has('Blow') ? 'fall' : 'zap', debris, ...fxHeroPoint(game) });
+        }
+      }
+      if (now === HeroPlaying && H.lane !== this.heroLane && game.phase === 'play') out.push({ type: 'move', from: this.heroLane, to: H.lane, fromRaw: this.heroRaw, toRaw: H.rawpos });
+      if (sounds.has('ZZFreeLife')) out.push({ type: 'freelife' });
+      this.heroState = now;
+      this.heroLane = H.lane;
+      this.heroRaw = H.rawpos;
+    }
+    if (game.phase !== this.phase) {
+      const from = this.phase, to = game.phase;
+      if (to === 'fly' || to === 'spikemsg') out.push({ type: 'launch' });
+      else if (from === 'fly' && to === 'intro') out.push({ type: 'warp' });
+      else if (from === 'intro' && to === 'play') out.push({ type: 'arrive' });
+      else if (to === 'flyout' || to === 'over') out.push({ type: 'end' });
+      this.phase = to;
+    }
+    return out;
+  }
+}
+
+const FX_HERO_STATES = { HeroPlaying, HeroFlying, HeroDropping, HeroDisintegrating, HeroPostMortem };
+
+// ---- src/render/fx/redux-materials.mjs ----
+// SPDX-License-Identifier: GPL-2.0-only
+// A shared visual language for the three review looks. These are material finishes,
+// not enemy classes, gameplay parameters, or the owner's final preset values.
+
+
+const STUDY_MATERIALS=Object.freeze({
+  A:Object.freeze({near:[44,221,255],far:[156,59,255],third:[64,249,177],edge:[106,242,255],face:.33,rim:2.15,bevel:.45,particle:.84}),
+  B:Object.freeze({near:[75,142,255],far:[115,65,239],third:[42,238,215],edge:[162,221,255],face:.60,rim:2.25,bevel:.76,particle:.74}),
+  C:Object.freeze({near:[255,67,192],far:[94,66,236],third:[255,160,84],edge:[255,175,219],face:.18,rim:2.85,bevel:.59,particle:.90}),
+});
+function studyBlend(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+
+// Level hues are taken from the stable palette, not transient white flash frames.
+// The amount is restrained so A/B/C keep their identity across different levels.
+function studyTheme(style,levelRGB,{spectrum=true,evolution=0}={}){
+  const m=STUDY_MATERIALS[style]||STUDY_MATERIALS.A;
+  const tint=levelRGB.some(v=>v>24)?levelRGB:m.near;
+  const near=studyBlend(studyBlend(m.near,tint,spectrum?.20:.68),m.third,fxClamp(evolution,0,.22));
+  const far=studyBlend(m.far,tint,spectrum?.13:.38);
+  return {...m,near,far,third:studyBlend(m.third,tint,.10)};
+}
+
+// Dark blue and red stage palettes can be nearly unreadable on black. Preserve hue
+// identity while raising the actual luminance to a defined (testable) minimum.
+function studyReadable(rgb,min=.48){
+  let low=0,high=1;
+  if(fxLuminance(rgb)>=min)return rgb.slice();
+  for(let i=0;i<10;i++){const mid=(low+high)/2;if(fxLuminance(fxHot(rgb,mid))<min)low=mid;else high=mid;}
+  return fxHot(rgb,high);
+}
+function studyHUDInk(style,rgb){
+  const m=STUDY_MATERIALS[style]||STUDY_MATERIALS.A;
+  return studyReadable(studyBlend(rgb,m.edge,.20),.56);
+}
+function studyActorInk(kind,original,accent,amount){
+  // Semantic hues do not become the field colour. Keep the hero and the projectile
+  // cores distinct even when they share an original palette entry.
+  return studyReadable(studyBlend(original,accent,fxClamp(amount,0,.72)),kind==='Player'?.68:kind==='Plasma'?.42:.24);
+}
+
+// ---- src/render/fx/redux-backgrounds.mjs ----
+// SPDX-License-Identifier: GPL-2.0-only
+// Procedural, presentation-only backdrops. The animation is a pure function of
+// the supplied visual frame; it does not read the game RNG, tick or input.
+
+
+
+const STUDY_BACKGROUNDS=[
+  ['black','Black'],
+  ['stars','Deep-space starfield'],
+  ['nebula','Nebula clouds'],
+  ['aurora','Ion aurora'],
+];
+const BG_WIDTH=192,BG_HEIGHT=144,BG_TAU=2*Math.PI;
+const BG_NOISE_W=256,BG_NOISE_H=128;
+const bgSmooth=(a,b,x)=>{const t=fxClamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const bgGauss=(x,width)=>Math.exp(-((x/width)**2));
+const bgWrap=x=>x-Math.floor(x);
+const bgHash=(x,y,seed)=>{
+  let n=Math.imul(x+seed,374761393)^Math.imul(y-seed,668265263);
+  n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;
+};
+// Wrap the lattice, not the finished picture. Clouds can flow indefinitely
+// from one edge to the other without a hard seam or a backwards pan.
+function bgPeriodicNoise(u,v,frequency,seed){
+  const x=u*frequency,y=v*frequency,i=Math.floor(x),j=Math.floor(y);
+  const a=bgSmooth(0,1,x-i),b=bgSmooth(0,1,y-j),mask=frequency-1;
+  const q=bgHash(i&mask,j&mask,seed)*(1-a)+bgHash((i+1)&mask,j&mask,seed)*a;
+  const r=bgHash(i&mask,(j+1)&mask,seed)*(1-a)+bgHash((i+1)&mask,(j+1)&mask,seed)*a;
+  return q*(1-b)+r*b;
+}
+let bgNoiseFields;
+function bgCloudFields(){
+  if(bgNoiseFields)return bgNoiseFields;
+  bgNoiseFields=[73,223,93].map(seed=>{
+    const map=new Float32Array(BG_NOISE_W*BG_NOISE_H);
+    for(let j=0;j<BG_NOISE_H;j++)for(let i=0;i<BG_NOISE_W;i++){
+      let z=0,amp=.53;
+      for(let k=0;k<5;k++){
+        z+=amp*bgPeriodicNoise(i/BG_NOISE_W,j/BG_NOISE_H,4<<k,seed+k*19);
+        amp*=.50;
+      }
+      map[j*BG_NOISE_W+i]=z;
+    }
+    return map;
+  });
+  return bgNoiseFields;
+}
+function bgReadCloud(map,u,v){
+  const x=u*BG_NOISE_W,y=v*BG_NOISE_H,i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j;
+  const x0=i&(BG_NOISE_W-1),x1=(i+1)&(BG_NOISE_W-1);
+  const y0=(j&(BG_NOISE_H-1))*BG_NOISE_W,y1=((j+1)&(BG_NOISE_H-1))*BG_NOISE_W;
+  return (map[y0+x0]*(1-a)+map[y0+x1]*a)*(1-b)+(map[y1+x0]*(1-a)+map[y1+x1]*a)*b;
+}
+const bgPalette=style=>{
+  const m=STUDY_MATERIALS[style]||STUDY_MATERIALS.A;
+  return {cool:studyBlend(m.near,[30,67,145],.34),warm:studyBlend(m.far,[126,57,178],.24),highlight:studyBlend(m.third,m.near,.35)};
+};
+function bgStage(x,y){return .48+.52*bgSmooth(.16,1.12,Math.hypot(x*.87,y*.86));}
+function bgTint(p,base,cool,warm,highlight,out,i=0){
+  for(let k=0;k<3;k++)out[i+k]=Math.min(105,Math.max(0,base[k]+p.cool[k]*cool+p.warm[k]*warm+p.highlight[k]*highlight));
+}
+const bgCloudBase=[1,2,5],bgAuroraBase=[1,3,7];
+function bgSample(kind,p,x,y,t,stage,out,i=0){
+  if(kind==='nebula'){
+    // Independent advected density fields, with a travelling turbulence field
+    // warping the sampling coordinates. The cloud shapes themselves translate,
+    // shear and reform; no static texture is merely cross-faded or moved.
+    const [cloud,far,turbulence]=bgCloudFields();
+    const u=x*.39+.50-t*.090,v=y*.35+.48;
+    const v2=y*.37+.21+t*.004,u2=x*.35+.12-t*.051;
+    const curl=bgReadCloud(turbulence,x*.33+.3-t*.062,y*.31+.2+t*.023)-.50;
+    const shear=.038*Math.sin(y*4.3+t*.63);
+    const warp=.064*Math.sin(x*3.1-t*.74+y*3.6);
+    const n=bgReadCloud(cloud,u+curl*.17+shear,v+warp+curl*.13);
+    const m=bgReadCloud(far,u2-curl*.14-shear*.68,v2-warp*.72);
+    // The broad cloud streams also curl around each other whilst their
+    // fine structures drift steadily across the window at different speeds.
+    const band=.19*Math.sin(BG_TAU*(u*.84+.11))+.105*Math.sin(BG_TAU*(u*1.34+.21));
+    const band2=.20*Math.sin(BG_TAU*(u2*.91+.43))+.095*Math.sin(BG_TAU*(u2*1.45+.20));
+    const a=bgGauss(y+.32+band+curl*.48,.39),b=bgGauss(y-.47+band2-curl*.34,.37);
+    const cloud1=bgSmooth(.23,.68,n),cloud2=bgSmooth(.26,.69,m);
+    const high=.15*a*bgSmooth(.48,.73,n)+.045*b*bgSmooth(.51,.73,m);
+    bgTint(p,bgCloudBase,(.027+.60*a*cloud1)*stage,(.024+.49*b*cloud2)*stage,high*stage,out,i);
+    return;
+  }
+  if(kind==='aurora'){
+    // Continuous travelling waves, moving curtain folds and independent
+    // upper/lower speeds. Broad diffuse bands, not gameplay-shaped lines.
+    const upper=y+.62-.19*Math.sin(x*2.5-t*1.16+.7)-.083*Math.sin(x*5.7+t*.78+1.3);
+    const lower=y-.73+.18*Math.sin(x*2.8+t*.83+1.1)+.064*Math.sin(x*5.4-t*.63);
+    const fold=.50+.50*Math.sin(x*20.5-t*1.72+1.2*Math.sin(x*3.7+t*.61)+y*1.6);
+    const fold2=.50+.50*Math.sin(x*13.1+t*1.15+Math.sin(x*4.1-t*.60));
+    const breadth=.17+.045*(.5+.5*Math.sin(x*3.9-t*.75));
+    const sheet=bgGauss(upper,breadth)*(.62+.38*fold);
+    const hem=bgGauss(upper-.052,.049);
+    const second=bgGauss(lower,.21)*(.68+.32*fold2),seam=bgGauss(lower+.043,.056);
+    bgTint(p,bgAuroraBase,stage*(.025+.31*sheet+.24*hem),
+      stage*(.025+.27*second+(.08+.09*fold2)*seam),
+      stage*(.13*hem*fold+.055*sheet),out,i);
+    return;
+  }
+  out[i]=out[i+1]=out[i+2]=0;
+}
+// The same sampler drives both tests and the displayed low-resolution canvas.
+// t is elapsed animation time in seconds (already scaled by motion strength).
+function studyBackdropSample(kind,style,x,y,t=0){
+  const result=[0,0,0];
+  bgSample(kind,bgPalette(style),x,y,t,bgStage(x,y),result);
+  return result;
+}
+
+const bgTextures=new Map();
+const bgStages=Float32Array.from({length:BG_WIDTH*BG_HEIGHT},(_,i)=>
+  bgStage(2*(i%BG_WIDTH)/(BG_WIDTH-1)-1,2*Math.floor(i/BG_WIDTH)/(BG_HEIGHT-1)-1));
+const bgXs=Float32Array.from({length:BG_WIDTH},(_,i)=>2*i/(BG_WIDTH-1)-1);
+const bgYs=Float32Array.from({length:BG_HEIGHT},(_,i)=>2*i/(BG_HEIGHT-1)-1);
+function bgMakeCanvas(ctx,w,h){
+  if(ctx.canvas?.ownerDocument){const c=ctx.canvas.ownerDocument.createElement('canvas');c.width=w;c.height=h;return c;}
+  if(typeof OffscreenCanvas==='function')return new OffscreenCanvas(w,h);
+  try{return new ctx.canvas.constructor(w,h);}catch{return null;}
+}
+function bgTextureAt(ctx,kind,style,t){
+  const key=kind+':'+style;
+  let entry=bgTextures.get(key);
+  if(!entry){
+    const c=bgMakeCanvas(ctx,BG_WIDTH,BG_HEIGHT);if(!c?.getContext)return null;
+    const g=c.getContext('2d'),data=g.createImageData(BG_WIDTH,BG_HEIGHT);
+    for(let i=3;i<data.data.length;i+=4)data.data[i]=255;
+    entry={c,g,data,p:bgPalette(style),last:null};bgTextures.set(key,entry);
+  }
+  // Reuse one small image buffer per material/effect. No fresh noise fields,
+  // canvas allocations, per-pixel object allocation, or pixel readback per frame.
+  if(entry.last!==t){
+    const {g,data,p}=entry,pixels=data.data;
+    for(let y=0;y<BG_HEIGHT;y++)for(let x=0;x<BG_WIDTH;x++){
+      const j=y*BG_WIDTH+x;
+      bgSample(kind,p,bgXs[x],bgYs[y],t,bgStages[j],pixels,j*4);
+    }
+    g.putImageData(data,0,0);entry.last=t;
+  }
+  return entry.c;
+}
+const bgStars=(()=>{
+  const r=fxRandom(0x79d65b1a);
+  return Array.from({length:230},()=>{
+    const z=r(),brightness=.38+.62*r()**1.4;
+    return {x:r(),y:r(),z,brightness,phase:r()*BG_TAU,tint:r(),size:z>.91?2.25:z>.65?1.55:.9};
+  });
+})();
+function bgDrawStars(ctx,style,w,h,strength,t,amount){
+  const p=bgPalette(style),count=Math.round((amount/100)*bgStars.length);
+  for(let i=0;i<count;i++){
+    const s=bgStars[i],d=s.z*s.z;
+    // Independent continuous depth-dependent drift. The gentle edge fade
+    // removes the visual discontinuity as a star leaves one side and wraps.
+    const u=bgWrap(s.x-t*(.009+.058*d)),x=u*w;
+    const y=(s.y+(Math.sin(t*.22+s.phase)-Math.sin(s.phase))*.012*(.2+d))*h;
+    const edge=bgSmooth(0,.024,Math.min(u,1-u));
+    const stage=bgStage(2*x/w-1,2*y/h-1);
+    const c=studyBlend(studyBlend(p.cool,p.warm,s.tint),[220,226,245],.53+s.z*.18);
+    const twinkle=s.z>.6?1+.055*(Math.sin(t*.85+s.phase)-Math.sin(s.phase)):1;
+    const alpha=Math.min(.58,Math.sqrt(strength)*s.brightness*(.14+.86*stage)*(.68+.32*s.z)*1.1*twinkle)*edge;
+    const size=s.size*(.80+.20*stage);
+    if(s.z>.91&&stage>.76){
+      ctx.fillStyle=fxCss(c,alpha*.14);ctx.beginPath();ctx.arc(x,y,size*1.65,0,BG_TAU);ctx.fill();
+    }
+    ctx.fillStyle=fxCss(c,alpha);ctx.beginPath();ctx.arc(x,y,Math.max(.32,size*.68),0,BG_TAU);ctx.fill();
+  }
+}
+
+function drawStudyBackground(ctx,style,o,{w=640,h=480,frame=0}={}){
+  const kind=o.background,strength=fxClamp((o.backgroundStrength??45)/100,0,1);
+  if(!strength||kind==='black'||!STUDY_BACKGROUNDS.some(([k])=>k===kind))return;
+  const motion=o.motion&&!o.reduced?fxClamp((o.backgroundMotion??35)/100,0,1):0,t=frame/20*motion;
+  const detail=fxClamp(o.backgroundDetail??65,0,100);
+  ctx.save();
+  if(kind==='stars'){
+    bgDrawStars(ctx,style,w,h,strength,t,detail);
+  }else{
+    const tex=bgTextureAt(ctx,kind,style,t);
+    if(tex){
+      ctx.globalAlpha=Math.sqrt(strength);ctx.drawImage(tex,0,0,w,h);ctx.globalAlpha=1;
+    }
+    if(kind==='nebula')bgDrawStars(ctx,style,w,h,strength*.58,t,detail*.22);
+  }
+  ctx.restore();
+}
+
+// ---- src/render/fx/vectorfield.mjs ----
+// SPDX-License-Identifier: GPL-2.0-only
+// M6A design lab (issue #22): "Reactive Vector Field", three prototype art directions for a future
+// Redux. A prototype for owner review only: the game, its settings and its default renderer do not
+// use this file (tests/m6a.test.mjs checks that dist/index.html does not contain it).
+//
+// One engine, three treatments that put the light in different places:
+//   A  Vector Current   light runs IN THE LINES: current pulses travel along the field's own lane
+//                       borders and rims after real events; disciplined straight sparks; black space.
+//   B  Deep Field       light lives IN SPACE: a dark echo lattice of the field's own cross-sections
+//                       recedes into depth and lights up locally; debris is simulated in field space,
+//                       so it recedes or flies at the viewer with the field's perspective;
+//                       implosion and expansion fronts follow the field's shape.
+//   C  Pulse / Impact   light lives IN EVENTS: a near-black, restrained field between peaks;
+//                       directional micro-fragments whose shape depends on what was hit; segmented
+//                       shockfronts for the big moments; the field dims after a loss.
+//
+// The layer order is the contract, for every treatment:
+//   black, (palette entry 9 if lit), underlay, field, field energy, fronts, sparks, ribbons,
+//   then the authoritative game drawing on top: spikes and every display-list line with a dark
+//   keyline under it and its own palette colour at full strength, shots and explosion pixels,
+//   and the score, lives and texts last. No effect is ever drawn over a hazard.
+// Every line, spot and pixel the game asked for is drawn, in its own colour, at its own position, at
+// the latest step: nothing authoritative is interpolated, moved, bent, blurred or ghosted. Effects
+// use their own seeded generator and the renderer clock (3 ticks per step) and are capped.
+
+
+
+
+
+
+const FX_TREATMENTS = {
+  A: { label: 'A · Vector Current', short: 'A', caps: { particles: 240, pulses: 140, fronts: 10, glows: 0, lattice: 0 } },
+  B: { label: 'B · Deep Field', short: 'B', caps: { particles: 420, pulses: 24, fronts: 14, glows: 0, lattice: 24 } },
+  C: { label: 'C · Pulse / Impact', short: 'C', caps: { particles: 560, pulses: 40, fronts: 12, glows: 8, lattice: 0 } },
+  // The recommended combination: C's event choreography and restrained field, plus A's near-rim
+  // rail and its hit registration on the rim. Nothing else from A (no border currents) or B.
+  CA: { label: 'C+A · recommended', short: 'C+A', caps: { particles: 560, pulses: 40, fronts: 12, glows: 8, lattice: 0 } },
+};
+// Reduced flashing: the most any effect may add, as a share of full strength.
+const FX_FLASH_CAPS = { off: 1, gentle: 0.7, strict: 0.5 };
+
+const FX_TAU = Math.PI * 2;
+
+class VectorFieldRenderer {
+  constructor({ treatment = 'A', seed = 0x6a22 } = {}) {
+    this.seed = seed;
+    this.observer = new FxObserver();
+    this.flash = new FlashLimiter();
+    this.opts = { intensity: 1, reducedMotion: false, flashMode: 'off', lowFx: false };
+    this.treatment = FX_TREATMENTS[treatment] ? treatment : 'A';
+    this.stats = { particles: 0, pulses: 0, fronts: 0, glows: 0, lattice: 0, peakParticles: 0, events: 0 };
+    this.reset();
+  }
+
+  configure(o) {
+    if (o.treatment && o.treatment !== this.treatment && FX_TREATMENTS[o.treatment]) { this.treatment = o.treatment; this.reset(); }
+    for (const k of ['intensity', 'reducedMotion', 'flashMode', 'lowFx']) if (o[k] !== undefined) this.opts[k] = o[k];
+    if (!FX_FLASH_CAPS[this.opts.flashMode]) this.opts.flashMode = 'off';
+  }
+
+  // Drops every decoration (scene switch, restart, pause and resume in the game, a restored run).
+  reset() {
+    this.rng = fxRandom(this.seed);
+    this.particles = [];
+    this.pulses = [];
+    this.fronts = [];
+    this.glows = [];
+    this.lattice = [];
+    this.rimE = [];
+    this.borderE = [];
+    this.trails = [];
+    this.E = 0;            // C: activity energy, 0..1
+    this.dim = 0;          // A and C: field dimming after a loss, 0..1
+    this.boost = 0;        // B: lattice brightness after a big moment
+    this.drift = 0;        // B: lattice drift, in rings
+    this.surge = 0;        // B: lattice rushing into the depth after a superzap
+    this.ticks = 0;
+    this.sinceStep = 0;
+    this.flySteps = 0;
+    this.window = { lo: -15, hi: DEPTH * 3 };
+    this.game = null;
+    this.stats && (this.stats.peakParticles = 0);
+  }
+
+  // How the treatment behaves (C+A behaves as C), and whether it has A's rim rail.
+  get style() { return this.treatment === 'CA' ? 'C' : this.treatment; }
+  get rail() { return this.treatment === 'A' || this.treatment === 'CA'; }
+
+  get caps() {
+    const c = FX_TREATMENTS[this.treatment].caps, k = this.opts.lowFx ? 0.5 : 1;
+    return { particles: Math.round(c.particles * k), pulses: Math.round(c.pulses * k), fronts: c.fronts, glows: this.opts.lowFx ? 0 : c.glows, lattice: c.lattice };
+  }
+
+  // ---- after every game step ------------------------------------------------------------------
+  step(game) {
+    // Reduced flashing moves the field and background colours once per game step, as in the game.
+    if (this.opts.flashMode !== 'off') { this.flash.setMode(this.opts.flashMode); this.flash.apply(screenPalette(game), game, true); this.flashStep = game.frameCounter; }
+    const events = this.observer.observe(game);
+    if (events.length && events[0].type === 'reset') { this.reset(); this.game = game; this.observer.attach(game); return events; }
+    this.game = game;
+    this.sinceStep = 0;
+    const g = game.grid;
+    if (!g) return events;
+    if (this.rimE.length !== g.numsegs) { this.rimE = new Array(g.numsegs).fill(0); this.borderE = new Array(g.numsegs + 1).fill(0); }
+    this.stats.events += events.length;
+    for (const ev of events) {
+      this.spawn(ev, game);
+      // C+A: every shot and every hit also registers on the player's rim (A's rail).
+      if (this.treatment === 'CA' && ev.type === 'fire') this.rimE[ev.lane] = Math.min(1, this.rimE[ev.lane] + 0.35);
+      if (this.treatment === 'CA' && ev.type === 'kill') this.rimE[ev.lane] = Math.min(1, this.rimE[ev.lane] + 0.7);
+    }
+    this.continuous(game);
+    return events;
+  }
+
+  // ---- one renderer tick (3 per step) ---------------------------------------------------------
+  tick() {
+    this.ticks++;
+    this.sinceStep++;
+    const rm = this.opts.reducedMotion;
+    let w = 0;
+    for (const p of this.particles) {
+      if (--p.life <= 0) continue;
+      if (p.field) { p.X += p.vx; p.Y += p.vy; p.Z += p.vz; p.vz *= p.drag; if (p.Z < -14 || p.Z > DEPTH * 2) continue; } else { p.x += p.vx; p.y += p.vy; }
+      p.vx *= p.drag; p.vy *= p.drag;
+      if (p.vr) p.rot += p.vr;
+      this.particles[w++] = p;
+    }
+    this.particles.length = w;
+    // Delayed items wait in place, then move.
+    const live = (list) => {
+      let n = 0;
+      for (const o of list) {
+        if (--o.life <= 0) continue;
+        if (!o.delay || o.max - o.life > o.delay) { if (o.v) o.a += o.v; if (o.vd) o.d += o.vd; if (o.vr) o.r += o.vr; }
+        list[n++] = o;
+      }
+      list.length = n;
+    };
+    live(this.pulses); live(this.fronts); live(this.glows); live(this.lattice); live(this.trails);
+    const decay = rm ? 0.8 : 0.86;
+    for (let i = 0; i < this.rimE.length; i++) this.rimE[i] *= decay;
+    for (let i = 0; i < this.borderE.length; i++) this.borderE[i] *= decay;
+    this.E *= 0.955;
+    this.dim *= 0.965;
+    this.boost *= 0.94;
+    this.surge *= 0.9;
+    // B's lattice drifts slowly into the depth; during the fly-through it streams towards the viewer.
+    if (!rm) this.drift += this.game && this.game.phase === 'fly' ? -0.07 : 0.0035 + 0.12 * this.surge;
+    this.stats.particles = this.particles.length;
+    this.stats.pulses = this.pulses.length;
+    this.stats.fronts = this.fronts.length;
+    this.stats.glows = this.glows.length;
+    this.stats.lattice = this.lattice.length;
+    if (this.particles.length > this.stats.peakParticles) this.stats.peakParticles = this.particles.length;
+  }
+
+  // ---- spawning ---------------------------------------------------------------------------------
+  get countScale() { const o = this.opts; return (o.reducedMotion ? 0.35 : 1) * (o.lowFx ? 0.5 : 1) * fxClamp(o.intensity, 0.25, 1.5); }
+  get speedScale() { return this.opts.reducedMotion ? 0.25 : 1; }
+  n(base) { return Math.max(0, Math.round(base * this.countScale)); }
+
+  addParticle(p) {
+    const cap = this.caps.particles;
+    if (cap <= 0) return;
+    if (this.particles.length >= cap) this.particles.splice(0, this.particles.length - cap + 1);   // oldest go first
+    this.particles.push(p);
+  }
+  addTo(list, cap, o) { if (cap <= 0) return; if (list.length >= cap) list.shift(); list.push(o); }
+  pulse(o) { if (this.opts.reducedMotion) { o.v = 0; o.life = Math.min(o.life, 8); o.max = o.life; } this.addTo(this.pulses, this.caps.pulses, o); }
+  front(o) { if (this.opts.reducedMotion) { o.vd = 0; o.vr = 0; o.life = Math.min(o.life, 9); o.max = o.life; } this.addTo(this.fronts, this.caps.fronts, o); }
+  glow(o) { if (this.opts.flashMode === 'strict') return; this.addTo(this.glows, this.caps.glows, o); }
+  latt(o) { this.addTo(this.lattice, this.caps.lattice, o); }
+
+  colorOf(game, index) { return fxRgb((game.colors || screenPalette(game))[index]); }
+
+  // Screen-space sparks: a burst around (x, y) in direction dir (radians; null = all round) with a
+  // spread (radians). kind: streak (a fine line along the motion), shard (a small rotating chevron),
+  // zig (a three-stroke zigzag), ember (a slow dot that lingers).
+  burst(x, y, count, o) {
+    const r = this.rng, sp = this.speedScale;
+    for (let i = 0; i < count; i++) {
+      const a = o.dir == null ? r() * FX_TAU : o.dir + (r() - 0.5) * (o.spread ?? 1);
+      const s = r.range(o.speed[0], o.speed[1]) * sp, life = Math.round(r.range(o.life[0], o.life[1]) * (this.opts.reducedMotion ? 0.7 : 1));
+      this.addParticle({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life, rgb: o.rgb, hot: o.hot ?? 0.7, w: o.w ?? 1, len: o.len ?? 1.6, drag: o.drag ?? 0.86, kind: o.kind || 'streak', rot: r() * FX_TAU, vr: o.kind === 'shard' || o.kind === 'zig' ? r.range(-0.4, 0.4) : 0, size: o.size ?? 3 });
+    }
+  }
+
+  // Field-space sparks (B): positions on the outline plane at depth Z, moving in X, Y and depth.
+  burst3(g, x, y, d, count, o) {
+    const r = this.rng, sp = this.speedScale, [X, Y] = fxUnproject(g, x, y, d);
+    for (let i = 0; i < count; i++) {
+      // Sideways speed in outline units, scaled with depth so debris reads the same far or near.
+      const a = r() * FX_TAU, s = r.range(o.speed[0], o.speed[1]) * sp * (20 + Math.max(0, d)) / 20 * 0.5, life = Math.round(r.range(o.life[0], o.life[1]));
+      this.addParticle({ field: true, X, Y, Z: d, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: r.range(o.vz[0], o.vz[1]) * sp, life, max: life, rgb: o.rgb, hot: o.hot ?? 0.7, w: o.w ?? 1, len: o.len ?? 1.5, drag: o.drag ?? 0.9, kind: 'streak', rot: 0, vr: 0 });
+    }
+  }
+
+  laneDir(g, lane) {
+    const x0 = g.xc[lane][0], y0 = g.yc[lane][0], x1 = g.xc[lane][DEPTH], y1 = g.yc[lane][DEPTH];
+    return Math.atan2(y1 - y0, x1 - x0);
+  }
+
+  spawn(ev, game) {
+    const g = game.grid, T = this.style, r = this.rng, n = g.numsegs;
+    const shot = this.colorOf(game, game.level.shColor[0]), field = this.colorOf(game, COLOR_BG2);
+    switch (ev.type) {
+      case 'fire': {
+        if (T === 'A') {
+          this.rimE[ev.lane] = Math.min(1, this.rimE[ev.lane] + 0.35);
+          for (const b of [ev.lane, ev.lane + 1]) this.pulse({ kind: 'border', i: b, a: 2, v: 5, len: 12, lo: 0, hi: 40, life: 8, max: 8, rgb: fxHot(shot, 0.35), w: 1.1 });
+        } else if (T === 'B') {
+          this.latt({ u: ev.lane + 0.5, d: 6, amp: 0.35, life: 8, max: 8, vd: 2 });
+        } else {
+          const x = g.xc[ev.lane][0], y = g.yc[ev.lane][0];
+          this.burst(x, y, this.n(2), { dir: this.laneDir(g, ev.lane), spread: 0.5, speed: [3, 5], life: [3, 5], rgb: shot, hot: 0.8, len: 1.2 });
+          this.E = Math.min(1, this.E + 0.025);
+        }
+        break;
+      }
+      case 'kill': {
+        const rgb = this.colorOf(game, ev.color), big = 0.6 + 0.2 * ev.size, u = ev.lane + 0.5;
+        if (T === 'A') {
+          // A segmented current front along the cross-section where it died, both ways, and current
+          // down the lane's borders into the depth (away from the player: never an incoming bolt).
+          // The hit registers on the player's rim, runs down the lane's borders to where the enemy
+          // died (away from the player), then spreads as a segmented front along that cross-section.
+          const span = ev.kind === 'fuse' ? 0.55 : 0.42, reach = 3;
+          this.rimE[ev.lane] = Math.min(1, this.rimE[ev.lane] + 0.7);
+          for (const b of [ev.lane, ev.lane + 1]) {
+            this.pulse({ kind: 'border', i: b, a: 0, v: Math.max(4, ev.d / reach), len: Math.max(8, ev.d * 0.6), lo: 0, hi: ev.d, life: reach + 3, max: reach + 3, rgb: fxHot(field, 0.45), w: 1.1 });
+            this.pulse({ kind: 'border', i: b, a: ev.d, v: 4, len: 12, lo: ev.d, hi: DEPTH, life: 14, max: 14, rgb: field, w: 0.9, delay: reach });
+          }
+          for (const dir of [-1, 1]) this.pulse({ kind: 'ring', d: ev.d, a: u, v: dir * span, len: 1.1, lo: u - 3.5, hi: u + 3.5, life: 12, max: 12, rgb: fxHot(rgb, 0.3), w: 1.5, delay: reach - 1 });
+          this.borderE[ev.lane] = Math.min(1, this.borderE[ev.lane] + 0.45);
+          this.borderE[ev.lane + 1] = Math.min(1, this.borderE[ev.lane + 1] + 0.45);
+          this.burst(ev.x, ev.y, this.n(8 * big), { speed: [2, 4.8], life: [6, 11], rgb, hot: 0.8, len: 2.2, drag: 0.84, w: 1 });
+        } else if (T === 'B') {
+          // Implosion: a piece of the cross-section falls into the depth; field-space debris.
+          this.front({ kind: 'ring', d: ev.d, vd: 2.6, u0: u - 1.6, u1: u + 1.6, life: 14, max: 14, rgb: fxHot(rgb, 0.3), w: 1.4, gap: 0.12 });
+          this.burst3(g, ev.x, ev.y, ev.d, this.n(ev.kind === 'fuse' ? 16 : 12), { speed: [1.2, 3.2], vz: [-3.6, 1.2], life: [12, 20], rgb, hot: 0.75, len: 2.4, drag: 0.9 });
+          this.latt({ u, d: ev.d, amp: 1, life: 22, max: 22, vd: 0.6 });
+        } else {
+          this.impact(game, ev, rgb, big);
+        }
+        break;
+      }
+      case 'zap': {
+        if (T === 'A') {
+          for (let b = 0; b <= n; b++) this.pulse({ kind: 'border', i: b, a: 0, v: 8, len: 26, lo: 0, hi: DEPTH, life: 17, max: 17, rgb: fxHot(field, 0.35), w: 1.1 });
+          for (let i = 0; i < n; i++) this.rimE[i] = 1;
+          for (let b = 0; b <= n; b++) this.borderE[b] = Math.max(this.borderE[b], 0.6);
+        } else if (T === 'B') {
+          // The space itself surges: the whole echo lattice lights and rushes into the depth, and one
+          // soft cross-section rises out of the far end to the rim.
+          this.front({ kind: 'ring', d: DEPTH, vd: -8, u0: null, u1: null, life: 16, max: 16, rgb: fxHot(field, 0.3), w: 1.2, gap: 0.06, alpha: 0.6, floor: 0 });
+          this.boost = 1;
+          this.surge = 1;
+        } else {
+          this.front({ kind: 'ring', d: 70, vd: -5.4, u0: null, u1: null, life: 15, max: 15, rgb: fxHot(field, 0.7), w: 2.4, gap: 0.22, floor: -8 });
+          if (this.opts.flashMode !== 'strict') this.front({ kind: 'ring', d: 90, vd: -6.4, u0: null, u1: null, life: 18, max: 18, rgb: field, w: 1.2, gap: 0.35, floor: -8, delay: 4 });
+          this.E = 1;
+        }
+        break;
+      }
+      case 'capture': {
+        if (T === 'A') { this.borderE[ev.lane] = 1; this.borderE[ev.lane + 1] = 1; }
+        else if (T === 'B') this.latt({ u: ev.u, d: 0, amp: 1.2, life: 12, max: 12, vd: 0 });
+        else this.burst(ev.x, ev.y, this.n(10), { speed: [2, 5], life: [5, 9], rgb: shot, hot: 0.9, len: 1.6 });
+        break;
+      }
+      case 'death': this.death(game, ev, shot, field); break;
+      case 'warp': {
+        // A new field is coming: nothing tied to the old one may stay on screen.
+        this.particles.length = this.pulses.length = this.fronts.length = this.glows.length = this.lattice.length = this.trails.length = 0;
+        this.rimE.fill(0); this.borderE.fill(0); this.dim = 0;
+        break;
+      }
+      case 'launch': {
+        if (T === 'A') for (let b = 0; b <= n; b++) this.pulse({ kind: 'border', i: b, a: 0, v: 6, len: 26, lo: 0, hi: DEPTH, life: 20, max: 20, rgb: fxHot(field, 0.4), w: 1.2 });
+        else if (T === 'B') this.boost = Math.max(this.boost, 0.6);
+        else this.E = Math.max(this.E, 0.7);
+        break;
+      }
+      case 'arrive': {
+        if (T === 'A') {
+          for (const dir of [-1, 1]) this.pulse({ kind: 'ring', d: 0, a: 0, v: dir * 0.9, len: 3, lo: -n, hi: n, life: Math.ceil(n / 1.8) + 6, max: Math.ceil(n / 1.8) + 6, rgb: fxHot(field, 0.5), w: 1.6 });
+        } else if (T === 'B') {
+          this.front({ kind: 'ring', d: DEPTH, vd: -8, u0: null, u1: null, life: 15, max: 15, rgb: fxHot(field, 0.35), w: 1.3, gap: 0.1, alpha: 0.7, floor: 0 });
+          this.boost = Math.max(this.boost, 0.5);
+        } else {
+          this.front({ kind: 'ring', d: 60, vd: -5, u0: null, u1: null, life: 12, max: 12, rgb: fxHot(field, 0.45), w: 1.6, gap: 0.25, floor: 0 });
+        }
+        break;
+      }
+      case 'move': {
+        if (T === 'A' && !this.opts.reducedMotion) {
+          let du = ev.toRaw / 8 - ev.fromRaw / 8;
+          if (g.wraps) { if (du > n / 2) du -= n; if (du < -n / 2) du += n; }
+          if (Math.abs(du) <= 4) this.trails.push({ a0: ev.fromRaw / 8, a1: ev.fromRaw / 8 + du, life: 6, max: 6, rgb: shot });
+          if (this.trails.length > 6) this.trails.shift();
+        }
+        break;
+      }
+      default: break;
+    }
+  }
+
+  // C: event-specific impact choreography.
+  impact(game, ev, rgb, big) {
+    const g = game.grid, dir = this.laneDir(g, ev.lane), kind = ev.kind;
+    this.E = Math.min(1, this.E + 0.14);
+    this.glow({ x: ev.x, y: ev.y, r: 7 + 2 * ev.size, life: 4, max: 4, rgb: fxHot(rgb, 0.8), a: 0.6 });
+    // The lane's cross-section flashes where it was hit: a short local impulse, then gone.
+    this.front({ kind: 'ring', d: ev.d, vd: 0, u0: ev.lane, u1: ev.lane + 1, life: 5, max: 5, rgb: fxHot(rgb, 0.6), w: 2, gap: 0.05 });
+    if (kind === 'fuse') {
+      const cols = (game.level.fuColor || [ev.color]).map((c) => this.colorOf(game, c));
+      for (let i = 0; i < cols.length; i++) this.burst(ev.x, ev.y, this.n(4 * big), { speed: [3, 6.5], life: [6, 12], rgb: cols[i], hot: 0.5, len: 1.8, drag: 0.85 });
+    } else if (kind === 'pulsar') {
+      this.burst(ev.x, ev.y, this.n(7 * big), { dir, spread: 1.6, speed: [2, 4.5], life: [7, 12], rgb, kind: 'zig', size: 3.2 * big, drag: 0.85 });
+      this.burst(ev.x, ev.y, this.n(6 * big), { speed: [3, 6], life: [4, 7], rgb, hot: 0.85, len: 1.4 });
+    } else if (kind === 'spike') {
+      for (const s of [dir, dir + Math.PI]) this.burst(ev.x, ev.y, this.n(4), { dir: s, spread: 0.25, speed: [2.5, 5], life: [4, 8], rgb, hot: 0.8, len: 2 });
+    } else {
+      // Flippers and the rest: chevron shards thrown on along the shot's direction, plus fine streaks.
+      this.burst(ev.x, ev.y, this.n(6 * big), { dir, spread: 1.3, speed: [2, 4.8], life: [7, 13], rgb, kind: 'shard', size: 3.4 * big, drag: 0.86, hot: 0.6 });
+      this.burst(ev.x, ev.y, this.n(7 * big), { dir, spread: 2.2, speed: [3.5, 7], life: [3, 7], rgb, hot: 0.9, len: 1.6, drag: 0.82 });
+    }
+    // Second stage: a few slow embers that linger and fade.
+    this.burst(ev.x, ev.y, this.n(3 * big), { speed: [0.3, 1.2], life: [16, 26], rgb, hot: 0.2, kind: 'ember', drag: 0.93 });
+  }
+
+  death(game, ev, shot, field) {
+    const g = game.grid, T = this.style, n = g.numsegs, strict = this.opts.flashMode === 'strict', calm = this.opts.flashMode !== 'off' || this.opts.reducedMotion;
+    if (T === 'A') {
+      for (const dir of [-1, 1]) this.pulse({ kind: 'ring', d: ev.d, a: ev.u, v: dir * 0.65, len: 3.2, lo: ev.u - n, hi: ev.u + n, life: Math.ceil(n / 1.3) + 8, max: Math.ceil(n / 1.3) + 8, rgb: fxHot(shot, 0.5), w: 1.8 });
+      for (const b of [ev.lane, ev.lane + 1]) this.pulse({ kind: 'border', i: b, a: ev.d, v: 6, len: 30, lo: ev.d, hi: DEPTH, life: 18, max: 18, rgb: fxHot(shot, 0.4), w: 1.6 });
+      this.burst(ev.x, ev.y, this.n(22), { speed: [2.5, 7], life: [8, 16], rgb: shot, hot: 0.85, len: 2.2, drag: 0.86, w: 1.1 });
+      if (!calm) this.dim = 0.55;
+    } else if (T === 'B') {
+      // The field inhales (four rings collapse into the depth), then the ship's debris flies out at
+      // the viewer.
+      for (let k = 0; k < 4; k++) this.front({ kind: 'ring', d: ev.d - k * 10, vd: 6, u0: null, u1: null, life: 20, max: 20, rgb: fxHot(shot, 0.3), w: 1.5, gap: 0.1, alpha: 0.75 - k * 0.12, floor: 0 });
+      this.burst3(g, ev.x, ev.y, ev.d, this.n(36), { speed: [2, 6], vz: [-3.2, -0.4], life: [14, 24], rgb: shot, hot: 0.8, len: 2.4, drag: 0.92 });
+      this.latt({ u: ev.u, d: ev.d, amp: 1.6, life: 30, max: 30, vd: 1.2 });
+      this.boost = Math.max(this.boost, 0.8);
+    } else {
+      // Tier 3: a bounded local core, two segmented shockfronts, heavy fragments, then quiet.
+      const a = strict ? 0 : this.opts.flashMode === 'gentle' ? 0.22 : 0.5;
+      if (a) this.glow({ x: ev.x, y: ev.y, r: 70, life: 10, max: 10, rgb: fxHot(shot, 0.7), a });
+      this.front({ kind: 'circle', x: ev.x, y: ev.y, r: 6, vr: 8.5, life: 15, max: 15, rgb: fxHot(shot, 0.6), w: 2.2, gap: 0.3 });
+      if (!strict) this.front({ kind: 'circle', x: ev.x, y: ev.y, r: 2, vr: 5, life: 14, max: 14, rgb: shot, w: 1.2, gap: 0.45, delay: 3 });
+      const dir = this.laneDir(g, ev.lane);
+      this.burst(ev.x, ev.y, this.n(12), { dir: dir + Math.PI, spread: 3.4, speed: [2, 5.5], life: [10, 18], rgb: shot, kind: 'shard', size: 5, drag: 0.88, hot: 0.7 });
+      this.burst(ev.x, ev.y, this.n(30), { speed: [3, 9], life: [5, 11], rgb: shot, hot: 0.9, len: 1.8, drag: 0.84 });
+      this.burst(ev.x, ev.y, this.n(8), { speed: [0.4, 1.6], life: [20, 34], rgb: shot, hot: 0.3, kind: 'ember', drag: 0.94 });
+      this.E = 1;
+      if (!calm) this.dim = 1;
+    }
+  }
+
+  // State that lasts while something goes on (not a single event): the fly-through and a ship
+  // being dragged down its lane.
+  continuous(game) {
+    const g = game.grid, T = this.style, H = game.hero, n = g.numsegs;
+    if (game.phase === 'fly' && !this.opts.reducedMotion) {
+      // The fly-through, in the tube the game is drawing (its far end is DEPTH - flydepth).
+      this.flySteps = (this.flySteps || 0) + 1;
+      const field = this.colorOf(game, COLOR_BG2), far = DEPTH - H.flydepth;
+      if (T === 'A' && this.flySteps % 2 === 0) {
+        // Current streams along every other border towards the viewer: the ship's speed.
+        for (let b = (this.flySteps >> 1) & 1; b <= n; b += 2) this.pulse({ kind: 'border', i: b, a: far, v: -9, len: 22, lo: ZOOMDEPTH, hi: DEPTH, life: 14, max: 14, rgb: fxHot(field, 0.35), w: 1.1 });
+      } else if (T === 'B') {
+        this.boost = Math.max(this.boost, 0.85);   // the lattice streams past, clearly lit
+      } else if (T === 'C' && this.flySteps % 7 === 1) {
+        // Sparse bright gates: a segmented cross-section at the far end rushes past.
+        this.front({ kind: 'ring', d: far, vd: -6, u0: null, u1: null, life: 16, max: 16, rgb: fxHot(field, 0.6), w: 2.2, gap: 0.3, floor: -12 });
+        this.E = Math.max(this.E, 0.6);
+      }
+    } else this.flySteps = 0;
+    if (H.state === FX_HERO_STATES.HeroDropping) {
+      const p = fxHeroPoint(game), shot = this.colorOf(game, game.level.shColor[0]);
+      if (T === 'A') { this.borderE[p.lane] = 1; this.borderE[p.lane + 1] = 1; }
+      else if (T === 'B') this.latt({ u: p.u, d: p.d, amp: 0.8, life: 8, max: 8, vd: 0 });
+      else this.burst(p.x, p.y, this.n(3), { dir: this.laneDir(g, p.lane) + Math.PI, spread: 1, speed: [1.5, 3.5], life: [4, 8], rgb: shot, hot: 0.8, len: 1.6 });
+    }
+  }
+
+  // ---- drawing ----------------------------------------------------------------------------------
+  // opts: { sub: 0..1 of the current tick (for smooth effects between ticks) }
+  render(ctx, game, { sub = 0 } = {}) {
+    const o = this.opts, canvas = ctx.canvas, T = this.style;
+    // Reduced flashing: the same limiter as the game's display, on the field and background only.
+    let palette = screenPalette(game);
+    if (o.flashMode !== 'off') { this.flash.setMode(o.flashMode); palette = this.flash.apply(palette, game, this.flashStep !== game.frameCounter); this.flashStep = game.frameCounter; }
+    const s = collectScene(game), v = viewport(canvas.width, canvas.height, s.frame), colors = palette.map(css), rgbs = palette.map(fxRgb);
+    // fxA: the strength of every decoration. Intensity above 100 % adds more sparks, never more
+    // brightness; reduced flashing is a ceiling that intensity cannot lift.
+    const px = 1 / v.scale, fxA = Math.min(FX_FLASH_CAPS[o.flashMode], fxClamp(o.intensity, 0, 1.5));
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (palette[9] && (palette[9][0] || palette[9][1] || palette[9][2])) { ctx.fillStyle = colors[9]; ctx.fillRect(v.ox, v.oy, v.w * v.scale, v.h * v.scale); }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(v.ox, v.oy, v.w * v.scale, v.h * v.scale);
+    ctx.clip();
+    ctx.setTransform(v.scale, 0, 0, v.scale, v.ox + 0.5 * v.scale, v.oy + 0.5 * v.scale);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const g = game.grid, parts = this.split(game, s);
+    // The depths on screen: during the fly-through only the tube the game draws (flyGrid).
+    const flying = game.phase === 'fly' && game.hero;
+    const far = flying ? DEPTH - game.hero.flydepth : DEPTH;
+    this.window = flying ? { lo: Math.max(ZOOMDEPTH, Math.trunc((far - DEPTH) / 3), -15), hi: far } : { lo: -15, hi: DEPTH * 3 };
+    const fieldRgb = rgbs[COLOR_BG2];
+    // How far the field is held back: bright field colours more, dark ones (deep blue) hardly at all,
+    // so lanes always stay readable.
+    const restraint = (base) => { const l = fxClamp(fxLuminance(fieldRgb) / 0.35, 0, 1); return base + (1 - base) * (1 - l) * 0.85; };
+
+    if (g && T === 'B' && (game.fieldVisible || flying)) this.drawLattice(ctx, g, fieldRgb, px, fxA);
+    if (g && game.fieldVisible) {
+      this.drawField(ctx, g, parts, fieldRgb, restraint, px, fxA);
+    } else if (parts.field.length) this.strokeList(ctx, parts.field, colors[COLOR_BG2], 1, px);
+    if (g) {
+      ctx.globalCompositeOperation = 'lighter';
+      this.drawPulses(ctx, g, px, fxA, sub);
+      this.drawFronts(ctx, g, px, fxA, sub);
+      this.drawGlows(ctx, fxA, sub);
+      this.drawParticles(ctx, g, px, fxA, sub);
+      this.drawRibbons(ctx, game, rgbs, px, fxA);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
+
+    // ---- the authoritative drawing, on top, crisp ----
+    const lw = 1.15, key = lw + 2.6 * px, heroColor = game.level ? game.level.shColor[0] : -1;
+    this.keyed(ctx, parts.spikes, colors[COLOR_BG1], lw, key);
+    for (const [color, l] of s.lines) {
+      if (color === COLOR_BG2) { this.strokeList(ctx, l, colors[color], 1, px); continue; }   // the field flying in or out
+      if (flying && color === game.flyField) {
+        // The field during the fly-through: the treatment's field style, not a hazard's keyline.
+        ctx.globalAlpha = T === 'C' ? restraint(0.5 + 0.3 * this.E) : restraint(0.62);
+        this.strokeList(ctx, l, colors[color], 1, px);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      if (color === heroColor && fxA > 0) {
+        // The player's ship and lane: the one energetic object with a tight emissive halo.
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = (T === 'B' ? 0.18 : 0.26) * fxA;
+        this.strokeList(ctx, l, colors[color], lw + 3.2, px);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+      }
+      this.keyed(ctx, l, colors[color], lw, key);
+    }
+    if (s.extra.size) for (const [color, l] of s.extra) this.keyed(ctx, l, colors[color], lw, key);
+    // Shots (spots): a tight emissive halo under each, the original plus on top, a hot centre.
+    const shotColors = new Set(game.level ? game.level.shColor : []);
+    if (s.spots.length && fxA > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < s.spots.length; i += 3) {
+        if (!shotColors.has(s.spots[i + 2])) continue;
+        ctx.globalAlpha = 0.28 * fxA;
+        ctx.fillStyle = colors[s.spots[i + 2]];
+        ctx.beginPath(); ctx.arc(s.spots[i], s.spots[i + 1], 3.2, 0, FX_TAU); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
+    for (let i = 0; i < s.spots.length; i += 3) {
+      const x = s.spots[i], y = s.spots[i + 1], k = s.spots[i + 2];
+      ctx.fillStyle = '#000';
+      ctx.fillRect(x - 2.2, y - 1.2, 4.4, 2.4); ctx.fillRect(x - 1.2, y - 2.2, 2.4, 4.4);
+      ctx.fillStyle = colors[k];
+      ctx.fillRect(x - 1.5, y - 0.5, 3, 1); ctx.fillRect(x - 0.5, y - 1.5, 1, 3);
+      if (shotColors.has(k)) { ctx.fillStyle = fxCss(fxHot(rgbs[k], 0.75)); ctx.fillRect(x - 0.5, y - 0.5, 1, 1); }
+    }
+    for (let i = 0; i < s.pixels.length; i += 3) { ctx.fillStyle = colors[s.pixels[i + 2]]; ctx.fillRect(s.pixels[i] - 0.6, s.pixels[i + 1] - 0.6, 1.2, 1.2); }
+    for (const [color, l] of parts.hud) this.strokeList(ctx, l, colors[color], 1, px, 'square');
+    ctx.restore();
+  }
+
+  // The static layer split into field lines (with their kind), spikes and everything else (score,
+  // lives, level number, texts), from the same lists collectScene gives every renderer.
+  split(game, s) {
+    // staticScene lists the field (palette entry 8) first, then the spikes (entry 7, one line per lane
+    // whose spike is up), then the spare ships; collectScene keeps that order within each colour.
+    const g = game.grid, out = { field: [], spikes: [], hud: new Map() }, st = s.staticLines;
+    let fieldCount = 0, spikeCount = 0;
+    if (g && game.fieldVisible) {
+      const raw = game.staticScene().lines;
+      for (let i = 4; i < raw.length; i += 5) if (raw[i] === COLOR_BG2) fieldCount++;
+      for (let i = 0; i < g.numsegs; i++) if (game.spikers && game.spikers[i].top < DEPTH) spikeCount++;
+    }
+    for (const [color, l] of st) {
+      let from = 0;
+      if (color === COLOR_BG2 && fieldCount) { out.field = l.slice(0, fieldCount * 4); from = fieldCount * 4; }
+      if (color === COLOR_BG1 && spikeCount) { out.spikes = l.slice(0, spikeCount * 4); from = spikeCount * 4; }
+      if (from < l.length) out.hud.set(color, from ? l.slice(from) : l);
+    }
+    return out;
+  }
+
+  strokeList(ctx, l, style, width, px, cap = 'round') {
+    if (!l.length) return;
+    ctx.lineCap = cap;
+    ctx.strokeStyle = style;
+    ctx.lineWidth = Math.max(px, width);
+    ctx.beginPath();
+    for (let i = 0; i < l.length; i += 4) { ctx.moveTo(l[i], l[i + 1]); ctx.lineTo(l[i + 2], l[i + 3]); }
+    ctx.stroke();
+    ctx.lineCap = 'round';
+  }
+
+  // A hazard or game object: a dark keyline, then the line itself in its own colour, full strength.
+  keyed(ctx, l, style, width, key) {
+    if (!l.length) return;
+    ctx.globalAlpha = 0.9;
+    this.strokeList(ctx, l, '#000', key, 0);
+    ctx.globalAlpha = 1;
+    this.strokeList(ctx, l, style, width, 0);
+  }
+
+  // The field: the same lines as the original, held back to a share of their colour, each treatment
+  // its own way; then the field energy of A (rim and borders lit by events).
+  drawField(ctx, g, parts, rgb, restraint, px, fxA) {
+    const T = this.style, f = parts.field, n = g.numsegs, borders = n + (g.wraps ? 0 : 1);
+    const missing = f.length / 4 < borders + 2 * n ? borders + 2 * n - f.length / 4 : 0;
+    const nearEnd = borders + n - missing;
+    const dimK = 1 - (this.opts.flashMode === 'off' ? 0.55 : 0.2) * this.dim;
+    let base, near, far;
+    if (T === 'A') { base = restraint(0.5); near = 1; far = restraint(0.62); }
+    else if (T === 'B') { base = restraint(0.55); near = 1; far = restraint(0.4); }
+    else {
+      const e = this.opts.flashMode === 'strict' || this.opts.reducedMotion ? 0.35 * this.E : this.E;
+      base = restraint(0.45 + 0.3 * e); near = restraint(0.72 + 0.28 * e); far = restraint(0.4 + 0.25 * e);
+    }
+    base *= dimK; near *= Math.max(0.55, dimK); far *= dimK;
+    const line = (i, a, w) => { ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(f[i], f[i + 1]); ctx.lineTo(f[i + 2], f[i + 3]); ctx.lineWidth = w; ctx.stroke(); };
+    ctx.strokeStyle = fxCss(rgb);
+    for (let k = 0; k < f.length / 4; k++) {
+      const i = k * 4;
+      if (k < borders) {
+        if (T === 'B') {
+          // Atmospheric depth: each border fades from full at the rim to dim at the far end, along
+          // its own exact line.
+          const x0 = f[i], y0 = f[i + 1], x1 = f[i + 2], y1 = f[i + 3], marks = [0, 6, 16, 34, 64, DEPTH];
+          const kk = (d) => 20 / (20 + d), t = (d) => (1 - kk(d)) / (1 - kk(DEPTH));
+          for (let m = 0; m < marks.length - 1; m++) {
+            const t0 = t(marks[m]), t1 = t(marks[m + 1]);
+            ctx.globalAlpha = fxLerp(near * 0.95, far, (t0 + t1) / 2);
+            ctx.lineWidth = Math.max(px, 1);
+            ctx.beginPath(); ctx.moveTo(fxLerp(x0, x1, t0), fxLerp(y0, y1, t0)); ctx.lineTo(fxLerp(x0, x1, t1), fxLerp(y0, y1, t1)); ctx.stroke();
+          }
+        } else line(i, base, Math.max(px, 1));
+      } else if (k < nearEnd) line(i, near, Math.max(px, this.rail ? 1.45 : 1.2));
+      else line(i, far, Math.max(px, 1));
+    }
+    ctx.globalAlpha = 1;
+    if (this.rail) {
+      // The near rim is the player's rail: a faint underglow along it, and a small bright node with a
+      // short tick where each border meets it (segmented rim accents).
+      const rail = Math.max(0.55, dimK) * fxA;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = fxCss(rgb);
+      ctx.globalAlpha = 0.2 * rail;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      for (let i = 0; i <= n; i++) { const [x, y] = fxFieldPoint(g, i, 0); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = ctx.fillStyle = fxCss(fxHot(rgb, 0.45));
+      ctx.lineWidth = Math.max(px, 1.6);
+      ctx.globalAlpha = 0.9 * Math.max(0.55, dimK);
+      ctx.beginPath();
+      for (let b = 0; b <= n; b++) {
+        if (g.wraps && b === n) break;
+        const [x0, y0] = fxFieldPoint(g, b, 0), [x1, y1] = fxFieldPoint(g, b, 2.6);
+        ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+        ctx.fillRect(x0 - 1.3, y0 - 1.3, 2.6, 2.6);
+      }
+      ctx.stroke();
+      // Field energy: borders and rim segments lit by recent events, additive, bounded.
+      ctx.globalCompositeOperation = 'lighter';
+      const hot = fxCss(fxHot(rgb, 0.55));
+      for (let b = 0; b < this.borderE.length; b++) {
+        const e = this.borderE[b] * fxA;
+        if (e < 0.02) continue;
+        const [x0, y0] = fxFieldPoint(g, b, 0), [x1, y1] = fxFieldPoint(g, b, DEPTH);
+        ctx.strokeStyle = hot; ctx.globalAlpha = 0.5 * e; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+      for (let i = 0; i < this.rimE.length; i++) {
+        const e = this.rimE[i] * fxA;
+        if (e < 0.02) continue;
+        const [x0, y0] = fxFieldPoint(g, i + 0.06, 0), [x1, y1] = fxFieldPoint(g, i + 0.94, 0);
+        ctx.strokeStyle = hot; ctx.globalAlpha = 0.7 * e; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // B: the echo lattice. A few cross-sections of the field's own shape, drawn very dark, drifting
+  // slowly into the depth (faster during the fly-through), lit locally where things happen. Three
+  // fixed deeper echoes continue the tunnel past the far end. Never brighter than about 16 % of the
+  // field colour except where lit by an event.
+  drawLattice(ctx, g, rgb, px, fxA) {
+    const n = g.numsegs, rings = this.opts.lowFx ? 3 : 6, muted = [rgb[0] * 0.55 + 30, rgb[1] * 0.55 + 30, rgb[2] * 0.55 + 40];
+    const W = this.window, lo = Math.max(2, W.lo), hi = Math.min(DEPTH - 2, W.hi);
+    const depthOf = (k) => { const t = ((((k + this.drift) % rings) + rings) % rings) / rings; return lo + Math.pow(t, 1.7) * (hi - lo); };
+    ctx.lineWidth = Math.max(px, 0.9);
+    ctx.strokeStyle = fxCss(muted);
+    const segE = (u, d) => {
+      let e = 0;
+      for (const L of this.lattice) {
+        const du = Math.min(Math.abs(u - L.u), g.wraps ? n - Math.abs(u - L.u) : Infinity), dd = (d - L.d) / 22;
+        e += L.amp * (L.life / L.max) * Math.exp(-(du * du) / 2.2 - dd * dd);
+      }
+      return e;
+    };
+    for (let k = 0; k < rings; k++) {
+      const d = depthOf(k), t = (d - lo) / Math.max(1, hi - lo), fade = Math.min(1, t * 6) * Math.min(1, (1 - t) * 5);
+      const baseA = (0.13 + 0.2 * this.boost) * fade;
+      for (let i = 0; i < n; i++) {
+        const e = Math.min(1.2, segE(i + 0.5, d)) * fxA;
+        const a = baseA + 0.55 * e * fade;
+        if (a < 0.01) continue;
+        const [x0, y0] = fxFieldPoint(g, i + 0.04, d), [x1, y1] = fxFieldPoint(g, i + 0.96, d);
+        ctx.globalAlpha = Math.min(0.75, a);
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+    }
+    for (const [d, a] of W.hi > DEPTH ? [[150, 0.085], [200, 0.06], [290, 0.04]] : []) {
+      ctx.globalAlpha = a * (1 + this.boost);
+      ctx.beginPath();
+      for (let i = 0; i <= n; i++) { const [x, y] = fxFieldPoint(g, i, d); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // A track segment from a to b (border: depths; ring: lane positions at depth d) as a polyline.
+  trackPoints(g, P, a, b) {
+    const pts = [];
+    if (P.kind === 'border') {
+      for (let k = 0; k <= 3; k++) { const d = fxLerp(a, b, k / 3); pts.push(fxFieldPoint(g, P.i, d)); }
+    } else {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      pts.push(fxFieldPoint(g, lo, P.d));
+      for (let u = Math.floor(lo) + 1; u < hi; u++) pts.push(fxFieldPoint(g, u, P.d));
+      pts.push(fxFieldPoint(g, hi, P.d));
+    }
+    return pts;
+  }
+
+  drawPulses(ctx, g, px, fxA, sub) {
+    const n = g.numsegs, W = this.window;
+    for (const P of this.pulses) {
+      if (P.delay && P.max - P.life < P.delay) continue;
+      const head = P.a + (P.v || 0) * sub, t = P.life / P.max;
+      let a = head - Math.sign(P.v || 1) * P.len, b = head;
+      if (P.kind === 'border') {
+        a = fxClamp(fxClamp(a, P.lo, P.hi), W.lo, W.hi); b = fxClamp(fxClamp(b, P.lo, P.hi), W.lo, W.hi);
+        if (P.i > n || P.i < 0) continue;
+      } else if (P.d < W.lo || P.d > W.hi) continue;
+      else {
+        a = fxClamp(a, P.lo, P.hi); b = fxClamp(b, P.lo, P.hi);
+        if (!g.wraps) { a = fxClamp(a, 0, n); b = fxClamp(b, 0, n); }
+      }
+      if (Math.abs(b - a) < 0.01) continue;
+      const pts = this.trackPoints(g, P, a, b), fade = Math.min(1, t * 2.2) * fxA;
+      for (const [w, al, hot] of [[P.w * 3.2, 0.16, 0], [P.w, 0.85, 0.4]]) {
+        ctx.globalAlpha = al * fade;
+        ctx.strokeStyle = fxCss(hot ? fxHot(P.rgb, hot) : P.rgb);
+        ctx.lineWidth = Math.max(px, w);
+        ctx.beginPath();
+        pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.stroke();
+      }
+    }
+  }
+
+  drawFronts(ctx, g, px, fxA, sub) {
+    const n = g.numsegs;
+    for (const F of this.fronts) {
+      if (F.delay && F.max - F.life < F.delay) continue;
+      const t = F.life / F.max, fade = Math.min(1, t * 1.8) * (F.alpha ?? 1) * fxA;
+      ctx.strokeStyle = fxCss(F.rgb);
+      if (F.kind === 'circle') {
+        const r = F.r + (F.vr || 0) * sub, segs = 24, gap = F.gap || 0;
+        ctx.lineWidth = Math.max(px, F.w * (0.5 + 0.5 * t));
+        ctx.globalAlpha = 0.85 * fade;
+        ctx.beginPath();
+        for (let k = 0; k < segs; k++) { const a0 = (k / segs) * FX_TAU, a1 = ((k + 1 - gap) / segs) * FX_TAU; ctx.moveTo(F.x + Math.cos(a0) * r, F.y + Math.sin(a0) * r); ctx.arc(F.x, F.y, r, a0, a1); }
+        ctx.stroke();
+        continue;
+      }
+      const d = Math.max(F.floor ?? -10, F.d + (F.vd || 0) * sub);
+      if (d > DEPTH * 2.6 || d < this.window.lo || d > this.window.hi) continue;
+      const u0 = F.u0 == null ? 0 : F.u0, u1 = F.u1 == null ? n : F.u1, gap = F.gap || 0;
+      ctx.lineWidth = Math.max(px, F.w);
+      ctx.globalAlpha = 0.9 * fade;
+      ctx.beginPath();
+      for (let u = Math.floor(u0); u < Math.ceil(u1); u++) {
+        if (!g.wraps && (u < 0 || u >= n)) continue;
+        const a = Math.max(u, u0) + gap / 2, b = Math.min(u + 1, u1) - gap / 2;
+        if (b <= a) continue;
+        const [x0, y0] = fxFieldPoint(g, a, d), [x1, y1] = fxFieldPoint(g, b, d);
+        ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawGlows(ctx, fxA, sub) {
+    for (const G of this.glows) {
+      const t = (G.life - sub) / G.max, a = G.a * t * t * fxA;
+      if (a <= 0.005) continue;
+      const gr = ctx.createRadialGradient(G.x, G.y, 0, G.x, G.y, G.r);
+      gr.addColorStop(0, fxCss(G.rgb, 1));
+      gr.addColorStop(0.35, fxCss(G.rgb, 0.35));
+      gr.addColorStop(1, fxCss(G.rgb, 0));
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.fillStyle = gr;
+      ctx.fillRect(G.x - G.r, G.y - G.r, G.r * 2, G.r * 2);
+    }
+  }
+
+  drawParticles(ctx, g, px, fxA, sub) {
+    for (const p of this.particles) {
+      const t = (p.life - sub) / p.max;
+      if (t <= 0) continue;
+      // Two stages: a hot, bright first third, then the object's own colour fading out.
+      const hot = t > 0.66 ? p.hot : p.hot * (t / 0.66) * 0.5;
+      const a = (t > 0.66 ? 1 : t / 0.66) * fxA * (p.kind === 'ember' ? 0.6 : 1);
+      if (a < 0.01) continue;
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.strokeStyle = ctx.fillStyle = fxCss(hot > 0.02 ? fxHot(p.rgb, hot) : p.rgb);
+      let x, y, x0, y0;
+      if (p.field) {
+        const Z = p.Z + p.vz * sub;
+        if (Z <= -14) continue;
+        [x, y] = fxProject(g, p.X + p.vx * sub, p.Y + p.vy * sub, Z);
+        [x0, y0] = fxProject(g, p.X - p.vx * p.len, p.Y - p.vy * p.len, Z - p.vz * p.len);
+      } else {
+        x = p.x + p.vx * sub; y = p.y + p.vy * sub;
+        x0 = x - p.vx * p.len; y0 = y - p.vy * p.len;
+      }
+      if (p.kind === 'ember') { ctx.fillRect(x - 0.7, y - 0.7, 1.4, 1.4); continue; }
+      ctx.lineWidth = Math.max(px, p.w);
+      ctx.beginPath();
+      if (p.kind === 'shard') {
+        const s = p.size * (0.6 + 0.4 * t), c = Math.cos(p.rot), si = Math.sin(p.rot);
+        ctx.moveTo(x - c * s, y - si * s); ctx.lineTo(x + si * s * 0.45, y - c * s * 0.45); ctx.lineTo(x + c * s * 0.7, y + si * s * 0.7);
+      } else if (p.kind === 'zig') {
+        const s = p.size * (0.6 + 0.4 * t), c = Math.cos(p.rot), si = Math.sin(p.rot);
+        ctx.moveTo(x - c * s, y - si * s); ctx.lineTo(x - c * s * 0.3 + si * s * 0.4, y - si * s * 0.3 - c * s * 0.4);
+        ctx.lineTo(x + c * s * 0.3 - si * s * 0.4, y + si * s * 0.3 + c * s * 0.4); ctx.lineTo(x + c * s, y + si * s);
+      } else { ctx.moveTo(x0, y0); ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Ribbons: short energy tails behind the player's own shots (A and C) and the ship's lane change
+  // afterimage along the rim (A). Never on enemies or hazards. Off with reduced motion.
+  drawRibbons(ctx, game, rgbs, px, fxA) {
+    if (this.opts.reducedMotion || this.style === 'B' || !game.shots || game.phase === 'intro') return;
+    const g = game.grid, L = game.level, speed = L.shSpeed || 4, rgb = rgbs[L.shColor[0]], tail = this.style === 'C' ? 2.4 : 1.6;
+    ctx.lineWidth = Math.max(px, this.style === 'C' ? 1.4 : 1);
+    for (const sh of game.shots) {
+      if (!sh.level) continue;
+      const head = sh.level, from = Math.max(0, head - tail * speed);
+      const [x1, y1] = [g.xc[sh.lane][head], g.yc[sh.lane][head]];
+      const [x0, y0] = fxFieldPoint(g, sh.lane + 0.5, from);
+      const gr = ctx.createLinearGradient(x0, y0, x1, y1);
+      gr.addColorStop(0, fxCss(rgb, 0));
+      gr.addColorStop(1, fxCss(fxHot(rgb, 0.4), 1));
+      ctx.strokeStyle = gr;
+      ctx.globalAlpha = 0.55 * fxA;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    }
+    if (this.treatment === 'A') {
+      for (const tr of this.trails) {
+        const t = tr.life / tr.max;
+        ctx.globalAlpha = 0.5 * t * fxA;
+        ctx.strokeStyle = fxCss(fxHot(tr.rgb, 0.3));
+        ctx.lineWidth = Math.max(px, 2);
+        const pts = this.trackPoints(g, { kind: 'ring', d: 0 }, tr.a0 + 0.5, tr.a1 + 0.5);
+        ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Convenience for the lab and tests: the centre of the field (where B's deep echoes converge).
+function fxFieldCentre(game) { return game.grid ? fxCentre(game.grid) : [320, 240]; }
+
+// ---- src/render/fx/redux-study.mjs ----
+// SPDX-License-Identifier: GPL-2.0-only
+// Review-only material and debris study. The replay driver owns every game rule.
+// Instrument the existing drawing boundary only during a step; no production hooks.
+
+
+
+
+
+
+
+
+
+const STUDY_LOOKS = {
+  A: 'Spectral vector', B: 'Holographic glass', C: 'Electric rails',
+};
+const STUDY_DEFAULTS = Object.freeze({
+  energy: 95, lines: 125, surfaces: 135, halo: 50, activity: 70,
+  palette: 'spectrum', surfaceMode: 'reactive', lane: true, object: true, details: true, motion: true,
+  depthWeight: true, rimAlerts: true, enemyAnim: true, hitFeedback: true, evolve: true,
+  shot: 'streak', debris: 'spray', trails: 'subtle', enemyDesign: 'redux', enemyStyle: 'class', enemyAccent: 70,
+  particleDepth: 'screen', particleSpeed: 100, particleLife: 100, particleSize: 100, particleSpin: 100,
+  playerDesign:'wing', projectileDesign:'dart', spikeDesign:'needle', zapDesign:'cascade', deathDesign:'shards', shellDesign:'material',
+  background: 'black', backgroundStrength: 45, backgroundMotion: 35, backgroundDetail: 65, transitionStars: 'streaks', starStreak: 65, hud: 'original', scoreFeedback: 'off', reduced: false,
+});
+const STUDY_METHODS = {
+  drawFlipper: 'Flipper', drawTanker: 'Tanker', drawSpiker: 'Spiker',
+  drawFuseBall: 'Fuseball', drawPulsar: 'Pulsar', drawPlasma: 'Plasma',
+  drawPlayer: 'Player', drawShot: 'Shot',
+};
+
+// Capture exact method, arguments, and emitted line/spot ranges. Ignore nested
+// drawing in debris update: a Pulsar-shaped crack is not a live Pulsar.
+function studyStep(driver) {
+  const g = driver.game, actors = [], births = [], restored = [], breaks = [], fields = [], starfields = [], spikeLines = [];
+  let depth = 0, debris = 0, playerBreak = 0;
+  function wrap(name, fn) {
+    const original = g[name], own = Object.hasOwn(g, name);
+    if (typeof original !== 'function') return;
+    restored.push(() => { if (own) g[name] = original; else delete g[name]; });
+    g[name] = function (...args) { return fn.call(this, original, args); };
+  }
+  for (const [method, kind] of Object.entries(STUDY_METHODS)) wrap(method, function (orig, args) {
+    const top = depth++ === 0 && !debris, start = this.dl.lines.length, spot = this.dl.spots.length;
+    try { return orig.apply(this, args); }
+    finally {
+      depth--;
+      if (top) actors.push({ kind, args: args.slice(), start, end: this.dl.lines.length,
+        spot, spotEnd: this.dl.spots.length, lines: this.dl.lines.slice(start) });
+    }
+  });
+  // Observe the geometry while it is drawn, before the step moves the distance
+  // or swaps the level/grid at the end of a fly-through. Never classify by colour.
+  for(const method of ['fieldRide','flyGrid'])wrap(method,function(orig,args){
+    const start=this.dl.lines.length, grid=this.grid, n=grid.numsegs, wraps=!!grid.wraps;
+    const fly=method==='flyGrid',farDepth=fly?DEPTH-this.hero.flydepth:this.fieldDistance+DEPTH;
+    const nearDepth=fly?Math.max(ZOOMDEPTH,Math.trunc((farDepth-DEPTH)/3)):this.fieldDistance;
+    const levelRGB=fxRgb(this.levelClot()[COLOR_BG2]);
+    const fieldRGB=fxRgb(screenPalette(this)[fly?this.flyField:COLOR_BG2]), heroRGB=this.level.shColor?fxRgb(screenPalette(this)[this.level.shColor[0]]):fieldRGB;
+    const lane=fly?this.hero.lane:-1;
+    const r=orig.apply(this,args);
+    const end=this.dl.lines.length,lines=this.dl.lines.slice(start,end);
+    const borderCount=fly?n+(wraps?0:1):n+1;
+    if(lines.length===5*(borderCount+2*n+(fly&&!wraps?2:0))){
+      const borders=[];
+      for(let i=0;i<borderCount;i++){
+        const j=fly?borderCount-1-i:i,k=j*5;
+        borders.push({near:lines.slice(k,k+2),far:lines.slice(k+2,k+4),color:lines[k+4]});
+      }
+      if(fly&&wraps)borders.push(borders[0]);
+      fields.push({method,start,end,lines,n,wraps,borders,nearDepth,farDepth,fieldRGB,levelRGB,heroRGB,lane});
+    }
+    return r;
+  });
+  wrap('rideStars',function(orig,args){
+    const start=this.dl.spots.length,r=orig.apply(this,args),end=this.dl.spots.length;
+    const center=[(this.grid.frame.right>>1)+this.starTwist[0],(this.grid.frame.bottom>>1)+this.starTwist[1]];
+    starfields.push({start,end,center,spots:this.dl.spots.slice(start,end)});
+    return r;
+  });
+  for(const method of ['nukePlayer','crackPlayer'])wrap(method,function(orig,args){
+    playerBreak++;try{return orig.apply(this,args);}finally{playerBreak--;}
+  });
+  wrap('flySpikes',function(orig,args){
+    const start=this.dl.lines.length,r=orig.apply(this,args),end=this.dl.lines.length;
+    for(let j=start;j<end;j+=5)if(this.dl.lines[j+4]===args[0]&&this.spikers.some((sp,i)=>{if(i>=this.grid.numsegs)return false;const lo=DEPTH-this.hero.flydepth,hi=Math.max(ZOOMDEPTH+1,sp.top-this.hero.flydepth);return hi<lo&&this.dl.lines[j]===this.grid.xc[i][lo]&&this.dl.lines[j+1]===this.grid.yc[i][lo]&&this.dl.lines[j+2]===this.grid.xc[i][hi]&&this.dl.lines[j+3]===this.grid.yc[i][hi];}))spikeLines.push({start:j,tip:this.dl.lines.slice(j+2,j+4),base:this.dl.lines.slice(j,j+2),color:args[0]});
+    return r;
+  });
+  wrap('updateCracks', function (orig, args) {
+    debris++; try { return orig.apply(this, args); } finally { debris--; }
+  });
+  wrap('blowUpLine', function (orig, args) {
+    const start = [this.va.x, this.va.y, args[0], args[1]], before = this.cracks.length;
+    const r = orig.apply(this, args);
+    if (this.cracks.length > before) breaks.push({ line: start, crack: { ...this.cracks.at(-1) } });
+    return r;
+  });
+  wrap('addCrack', function (orig, args) {
+    const n = this.cracks.length, r = orig.apply(this, args);
+    if (this.cracks.length > n) births.push({ kind: 'crack', ...this.cracks.at(-1), player:!!playerBreak });
+    return r;
+  });
+  wrap('vaExplosion', function (orig, args) {
+    const n = this.explosions.length, r = orig.apply(this, args);
+    if (this.explosions.length > n) births.push({ kind: 'impact', ...this.explosions.at(-1), player:!!playerBreak });
+    return r;
+  });
+  try { driver.step(); } finally { for (const restore of restored.reverse()) restore(); }
+  return { actors, births, breaks, fields, starfields, spikeLines, zap:g.events.includes('ZZSuperZap'), frame: g.frameCounter };
+}
+
+// M6A's only initial window in intro is an already rendered starfield. All its
+// spots are travel stars. Subsequent frames use the exact traced method ranges.
+function studyInitialTrace(g){
+  const trace={actors:[],births:[],breaks:[],fields:[],starfields:[],spikeLines:[],zap:false,frame:g.frameCounter};
+  if(g.phase==='intro'&&g.dl.lines.length===0&&g.dl.spots.length){
+    trace.starfields.push({start:0,end:g.dl.spots.length,center:[(g.grid.frame.right>>1)+g.starTwist[0],(g.grid.frame.bottom>>1)+g.starTwist[1]],spots:g.dl.spots.slice()});
+  }
+  return trace;
+}
+
+// Project a fractional distance along a real emitted border, with the same
+// perspective progression as the tube. Its endpoints are preserved exactly.
+function studyTransitionPoint(field,i,fraction){
+  const b=field.borders[i],z0=STARTDEPTH+field.nearDepth,z1=STARTDEPTH+field.farDepth;
+  if(fraction<=0)return b.near.slice();if(fraction>=1)return b.far.slice();
+  const z=z0+(z1-z0)*fraction;
+  const t=z1===z0?fraction:fxClamp((1/z0-1/z)/(1/z0-1/z1),0,1);
+  return [b.near[0]+(b.far[0]-b.near[0])*t,b.near[1]+(b.far[1]-b.near[1])*t];
+}
+
+function studyLine(ctx, a, b, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+  ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke();
+}
+function studyPoly(ctx, points) {
+  ctx.beginPath(); ctx.moveTo(...points[0]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(...points[i]);
+  ctx.closePath();
+}
+// Only fill polygons closed by the actual line list. Never hallucinate an outline.
+function studyClosedPaths(lines) {
+  const result = []; let path = [];
+  const equal = (a,b) => a[0] === b[0] && a[1] === b[1];
+  for (let i=0; i<lines.length; i+=5) {
+    const a=[lines[i], lines[i+1]], b=[lines[i+2], lines[i+3]];
+    if (!path.length || !equal(path.at(-1), a)) path=[a];
+    path.push(b);
+    if (path.length>=4 && equal(path[0],b)) { result.push(path); path=[]; }
+  }
+  return result;
+}
+const studyAccents = { Flipper: [255,81,172], Tanker: [255,187,77], Spiker: [72,255,156], Fuseball: [255,115,51], Pulsar: [189,126,255], Plasma: [78,230,255], Player: [116,255,240] };
+function studyMix(a,b,t) { return a.map((v,i)=>v+(b[i]-v)*t); }
+
+// New, authored visual chassis: abstract machinery, not different gameplay actors.
+// Six clearly distinct silhouettes; coordinates are normalized to each observed draw's
+// local envelope. Open strokes carry motion/charge cues without creating collision geometry.
+const STUDY_ENEMY_KINDS = ['Flipper','Tanker','Spiker','Fuseball','Pulsar','Plasma'];
+const STUDY_TRAIL_MODES = { subtle: {life:4,alpha:.055}, long:{life:8,alpha:.075} };
+function studyModelParts(kind,charge,tankType,variant){
+  const closed=(points)=>({points,closed:true}), open=(points)=>({points,closed:false});
+  const polar=(r,a)=>[r*Math.cos(a),r*Math.sin(a)];
+  switch(kind){
+    case 'Player':return variant==='split' ? [
+      closed([[-1,.2],[-.78,-.82],[-.11,-.38],[-.34,.91]]),
+      closed([[1,.2],[.78,-.82],[.11,-.38],[.34,.91]]),
+      closed([[-.18,-.40],[0,-1],[.18,-.40],[0,.32]])
+    ] : [
+      closed([[-1,.27],[-.64,-.18],[0,-1],[.64,-.18],[1,.27],[.62,.78],[0,.45],[-.62,.78]]),
+      closed([[-.19,-.17],[0,-.66],[.19,-.17],[0,.39]]),
+      open([[-.66,.15],[-.24,.46]]),open([[.66,.15],[.24,.46]])
+    ];
+    // Twin scissor blades: angular, opposing hooks connected by a small power cell.
+    case 'Flipper':return [
+      closed([[-1,-.08],[-.76,-.88],[-.12,-1],[-.32,-.28],[-.15,.08],[-.58,.28]]),
+      closed([[1,.08],[.76,.88],[.12,1],[.32,.28],[.15,-.08],[.58,-.28]]),
+      closed([[-.19,0],[0,-.30],[.19,0],[0,.30]]),
+    ];
+    // Broad armoured carrier with a rectangular central bay and subtype ports.
+    case 'Tanker':return [
+      closed([[-1,-.42],[-.70,-.90],[.70,-.90],[1,-.42],[1,.42],[.70,.90],[-.70,.90],[-1,.42]]),
+      closed([[-.46,-.52],[.46,-.52],[.58,0],[.46,.52],[-.46,.52],[-.58,0]]),
+      open([[-.87,-.22],[-.69,0],[-.87,.22]]),open([[.87,-.22],[.69,0],[.87,.22]]),
+      open([[-.27,-.17],[.27,-.17]]),...(tankType>0?[open([[-.27,.17],[.27,.17]])]:[]),
+      ...(tankType>1?[open([[0,-.36],[0,.36]])]:[]),
+    ];
+    // Rotating three-prong cutter. Actual spiker rotation controls its orientation.
+    case 'Spiker':return [
+      ...[0,1,2].map(k=>{const a=k*Math.PI*2/3;return closed([polar(.28,a-.48),polar(.95,a-.24),polar(.89,a+.31),polar(.45,a+.6),polar(.30,a+.32)]);}),
+      closed([[0,-.39],[.34,-.2],[.34,.2],[0,.39],[-.34,.2],[-.34,-.2]]),
+    ];
+    // Jagged, asymmetric orbiting blades around an exposed unstable core.
+    case 'Fuseball':return [
+      closed([[-.94,-.22],[-.57,-.97],[-.15,-.69],[-.36,-.13],[-.16,.13]]),
+      closed([[.07,-.72],[.89,-.57],[.96,-.02],[.40,-.22],[.17,.09]]),
+      closed([[.85,.27],[.32,.99],[-.18,.89],[.08,.28],[.28,.11]]),
+      closed([[-.23,.08],[-.04,-.27],[.24,.07],[.07,.33]]),
+    ];
+    // Two electrode jaws and an energised zigzag; the actual pulsar charge contracts
+    // the footprint and changes the conducting bar. No artificial attack timing.
+    case 'Pulsar':return [
+      closed([[-1,-.52],[-.70,-1],[-.34,-.72],[-.46,-.17],[-.20,0],[-.46,.17],[-.34,.72],[-.70,1],[-1,.52]]),
+      closed([[1,-.52],[.70,-1],[.34,-.72],[.46,-.17],[.20,0],[.46,.17],[.34,.72],[.70,1],[1,.52]]),
+      open([[-.45,0],[-.23,-.09-.50*charge],[0,.12+.60*charge],[.23,-.09-.50*charge],[.45,0]]),
+    ];
+    // Dart with split fins, pointing along the existing projectile's lane.
+    case 'Plasma':if(variant==='orb')return [
+      closed([[-.8,0],[-.54,-.7],[0,-1],[.54,-.7],[.8,0],[.54,.7],[0,1],[-.54,.7]]),
+      closed([[-.36,0],[0,-.43],[.36,0],[0,.43]])
+    ];return [
+      closed([[-1,0],[-.04,-.48],[.83,-.83],[.53,-.23],[1,0],[.53,.23],[.83,.83],[-.04,.48]]),
+      closed([[-.28,0],[.22,-.25],[.55,0],[.22,.25]]),
+    ];
+    default:return [];
+  }
+}
+// Bounds come from real display-list vertices, so depth, mirroring, flips and size
+// stay registered to the actual actor. At distant, collapsed geometry use original
+// vectors instead of inventing a displaced shape.
+function studyEnemyModel(actor,grid,variant='dart'){
+  if(!STUDY_ENEMY_KINDS.includes(actor.kind))return null;
+  return studyFittedModel(actor,grid,variant);
+}
+function studyPlayerModel(actor,variant='wing'){
+  return actor.kind==='Player'&&variant!=='original'?studyFittedModel(actor,null,variant):null;
+}
+function studyFittedModel(actor,grid,variant){
+  if(actor.lines.length<5)return null;
+  const args=actor.args, kind=actor.kind;
+  let angle=0;
+  if(['Flipper','Tanker','Pulsar','Player'].includes(kind))angle=Math.atan2(args[3],args[2]);
+  else if(['Spiker','Fuseball'].includes(kind))angle=args[3]*Math.PI/60;
+  else if(kind==='Plasma'&&grid){
+    const [lane,dep]=args,d=Math.min(DEPTH,Math.max(0,dep)),next=Math.min(DEPTH,d+1),prev=Math.max(0,d-1);if(!grid.xc[lane])return null;
+    angle=Math.atan2(grid.yc[lane][next]-grid.yc[lane][prev],grid.xc[lane][next]-grid.xc[lane][prev]);
+  }
+  if(!Number.isFinite(angle))return null;
+  const cos=Math.cos(angle),sin=Math.sin(angle),points=[];
+  for(let i=0;i<actor.lines.length;i+=5)for(const j of [0,2]){
+    const x=actor.lines[i+j],y=actor.lines[i+j+1];
+    if(!Number.isFinite(x)||!Number.isFinite(y))return null;
+    points.push([x*cos+y*sin,-x*sin+y*cos]);
+  }
+  const u=points.map(p=>p[0]),v=points.map(p=>p[1]),loU=Math.min(...u),hiU=Math.max(...u),loV=Math.min(...v),hiV=Math.max(...v);
+  const cx=(loU+hiU)/2,cy=(loV+hiV)/2,w=(hiU-loU)/2,h=(hiV-loV)/2;
+  if(Math.max(w,h)<2)return null;
+  const rx=Math.max(w,h*.12,.55),ry=Math.max(h,w*.12,.55);
+  const convert=p=>{const x=cx+p[0]*rx,y=cy+p[1]*ry;return [x*cos-y*sin,x*sin+y*cos];};
+  const charge=kind==='Pulsar'?fxClamp(args[4]/30,0,1):0;
+  return {kind,charge,colors:[...new Set(actor.lines.filter((_,i)=>i%5===4))],center:convert([0,0]),extent:[rx,ry],parts:studyModelParts(kind,charge,args[4],variant).map(p=>({...p,points:p.points.map(convert)}))};
+}
+function studyDrawModel(ctx,model,baseAccent,o,style,lw,px,energy,material,halo,animated,t,rgb){
+  const charge=model.charge,center=model.center,m=STUDY_MATERIALS[style];
+  const span=Math.max(...model.extent,1), detail=span>4;
+  // A local dark edge keeps the actual actor readable over the brightest field.
+  // Material changes only its finish; coordinates and silhouette are shared.
+  for(const [partIndex,part] of model.parts.entries()){
+    const originalPart=model.kind==='Fuseball'?rgb[model.colors[partIndex%model.colors.length]]:null;
+    const accent=originalPart?studyActorInk(model.kind,originalPart,baseAccent,o.enemyStyle==='original'?0:.17):baseAccent;
+    const hot=fxHot(accent,model.kind==='Player'?.76:.48),paintPart=()=>{
+      if(part.closed)studyPoly(ctx,part.points);else{ctx.beginPath();ctx.moveTo(...part.points[0]);for(const p of part.points.slice(1))ctx.lineTo(...p);}
+    };
+    paintPart();ctx.strokeStyle='#000';ctx.lineWidth=lw+2*px;ctx.stroke();
+    if(part.closed&&o.object){
+      const grad=ctx.createLinearGradient(center[0]-span,center[1]-span,center[0]+span,center[1]+span);
+      // Spectral = chromatic facets; Glass = deep, transparent bevel; Rails =
+      // mostly black machinery, with narrow conductive edges instead of broad glow.
+      grad.addColorStop(0,fxCss(fxHot(accent,style==='B'?.40:.16),Math.min(.82,m.face*material)));
+      grad.addColorStop(style==='B'?.32:.46,fxCss(accent,Math.min(.54,m.face*.58*material)));
+      grad.addColorStop(1,fxCss(style==='A'?studyMix(accent,m.third,.24):accent,.06*material));
+      ctx.fillStyle=grad;ctx.fill();
+      if(detail&&o.details){
+        ctx.save();ctx.clip();
+        if(style==='A'||o.enemyStyle==='faceted'){
+          const p=part.points[0],q=part.points[Math.floor(part.points.length/2)];
+          studyLine(ctx,p,q,fxCss(hot,.32*material),Math.max(px*.65,.65));
+        }
+        if(style==='B'){
+          const p=part.points[0],q=part.points[1];
+          studyLine(ctx,p,q,fxCss(hot,.58*material),Math.max(px,lw*1.25));
+        }
+        if(style==='C'){
+          for(let i=0;i<part.points.length;i+=2){
+            const p=part.points[i],q=part.points[(i+1)%part.points.length],a=studyMix(p,q,.22),b=studyMix(p,q,.68);
+            studyLine(ctx,a,b,fxCss(hot,.66*material),Math.max(px,lw*.8));
+          }
+        }
+        ctx.restore();
+      }
+      if(detail&&o.enemyAnim&&animated&&model.kind!=='Player'){
+        // Slow, contained material movement follows the object. Pulsars also use
+        // their real charge; no enemy gains a fabricated attack or timing cue.
+        ctx.save();ctx.clip();
+        const y=center[1]+model.extent[1]*(model.kind==='Pulsar'?Math.sin(t*3):Math.sin(t*1.2+partIndex*.71)*.65);
+        studyLine(ctx,[center[0]-span,y],[center[0]+span,y],fxCss(hot,Math.min(.42,.13+charge*.27)*Math.min(1,energy)),Math.max(px,lw*.6));
+        ctx.restore();
+      }
+    }
+    paintPart();
+    if(halo&&energy&&!o.reduced){ctx.strokeStyle=fxCss(accent,Math.min(.23,.15*halo*energy));ctx.lineWidth=lw+2.5;ctx.stroke();}
+    ctx.strokeStyle=fxCss(accent,1);ctx.lineWidth=lw*(style==='C'?1.28:1.12);ctx.stroke();
+    ctx.strokeStyle=fxCss(hot,1);ctx.lineWidth=Math.max(px,lw*(style==='B'?.54:.62));ctx.stroke();
+    if(detail&&o.details&&(style==='C'||o.enemyStyle==='vertices')){
+      for(const p of part.points.filter((_,i)=>o.enemyStyle==='vertices'||i%2===0)){
+        ctx.fillStyle=fxCss(hot,.85);ctx.fillRect(p[0]-.55,p[1]-.55,1.1,1.1);
+      }
+    }
+  }
+}
+
+
+function studySpike(ctx,tip,base,color,lw,px,variant,style){
+  const dx=base[0]-tip[0],dy=base[1]-tip[1],len=Math.hypot(dx,dy);
+  if(len<1)return;
+  const w=Math.min(style==='B'?3.2:2.6,len*.08),nx=-dy/len*w,ny=dx/len*w,c=fxHot(color,.35),shoulder=[tip[0]+dx*.34,tip[1]+dy*.34];
+  studyLine(ctx,tip,base,'#000',lw+3);
+  if(variant==='needle'){
+    studyPoly(ctx,[tip,[shoulder[0]+nx,shoulder[1]+ny],base,[shoulder[0]-nx,shoulder[1]-ny]]);
+    const g=ctx.createLinearGradient(...tip,...base);g.addColorStop(0,fxCss(c,.9));g.addColorStop(.35,fxCss(color,style==='B'?.85:.57));g.addColorStop(1,fxCss(color,.12));ctx.fillStyle=g;ctx.fill();
+  }
+  studyLine(ctx,tip,base,fxCss(studyReadable(c,.40),.96),Math.max(px,lw*.8));
+  ctx.fillStyle=fxCss(fxHot(color,.74));ctx.fillRect(tip[0]-1,tip[1]-1,2,2);
+}
+
+// Only emitted marks receive the selected material; never a full-screen flash.
+function drawStudyShell(ctx,screen,o,style,overlay=null){
+  const scene=collectScene(screen,overlay),v=viewport(ctx.canvas.width,ctx.canvas.height,scene.frame),palette=screenPalette(screen).map(fxRgb);
+  const m=STUDY_MATERIALS[style],near=m.near,far=m.far;
+  const lw=Math.max(1/v.scale,o.lines/100),energy=o.energy/100;
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.save();ctx.beginPath();ctx.rect(v.ox,v.oy,v.w*v.scale,v.h*v.scale);ctx.clip();ctx.setTransform(v.scale,0,0,v.scale,v.ox,v.oy);ctx.lineCap='round';ctx.lineJoin='round';
+  drawStudyBackground(ctx,style,o,{w:v.w,h:v.h,frame:screen.stepCount??screen.frameCounter??0});
+  const draw=(map,staticLayer=false)=>{for(const [i,lines] of map){
+    const grad=ctx.createLinearGradient(0,0,v.w,v.h);grad.addColorStop(0,fxCss(studyMix(near,fxHot(palette[i],.4),.45)));grad.addColorStop(1,fxCss(studyMix(far,fxHot(palette[i],.35),.4)));
+    for(let j=0;j<lines.length;j+=4){const a=lines.slice(j,j+2),b=lines.slice(j+2,j+4);
+      if(staticLayer){studyLine(ctx,a,b,'#000',lw+2/v.scale);studyLine(ctx,a,b,fxCss(studyHUDInk(style,palette[i])),Math.max(1/v.scale,lw*.83));continue;}
+      if(o.halo&&!o.reduced)studyLine(ctx,a,b,fxCss(near,.13*energy*o.halo/100),lw+3);
+      studyLine(ctx,a,b,grad,lw*(style==='C'?2.1:style==='B'?1.7:1.45));studyLine(ctx,a,b,fxCss(studyReadable(studyMix(near,palette[i],.5),.65)),Math.max(1/v.scale,lw*.7));
+    }
+  }};
+  draw(scene.staticLines,true);draw(scene.lines);draw(scene.extra);
+  for(const list of [scene.spots,scene.pixels])for(let i=0;i<list.length;i+=3){ctx.fillStyle=fxCss(fxHot(palette[list[i+2]],.48));ctx.fillRect(list[i]-.75,list[i+1]-.75,1.5,1.5);}
+  ctx.restore();
+}
+
+class ReduxStudyRenderer extends VectorFieldRenderer {
+  constructor(style) {
+    super({treatment:'A'}); this.studyStyle=style; this.particles=[]; this.trail=[]; this.recent=[]; this.lastScore=null;this.lastZaps=null;this.zapAge=99;
+  }
+  observeStudy(g, trace) {
+    this.particles=this.particles.filter(p=>++p.age<50);
+    this.trail=this.trail.filter(p=>++p.age<STUDY_TRAIL_MODES.long.life);
+    this.recent=this.recent.filter(p=>++p.age<16);
+    this.playerPoint=null;
+    for (const a of trace.actors) if (a.kind==='Player' && a.lines.length) {
+      const point=[a.args[0]+a.args[2]/2,a.args[1]+a.args[3]/2];this.playerPoint=point;
+      const last=this.trail.at(-1);
+      if(!last||Math.hypot(point[0]-last.point[0],point[1]-last.point[1])>=4)this.trail.push({age:0,point,lines:a.lines.slice(),actor:{...a,lines:a.lines.slice()}});
+    }
+    if(!this.playerPoint)this.trail=[];
+    const palette=screenPalette(g), rand=fxRandom((trace.frame*2654435761)>>>0);
+    for (const birth of trace.births) {
+      const rgb=fxRgb(palette[birth.color]); const loc=g.grid?fxLocate(g.grid,birth.x,birth.y):{lane:0,d:0};
+      this.recent.push({age:0,...loc,x:birth.x,y:birth.y,rgb});
+      const source=trace.breaks.find(b=>b.crack.x===birth.x && b.crack.y===birth.y && b.crack.rotation===birth.rotation);
+      const count=birth.kind==='crack'?12:8;
+      for(let i=0;i<count+(birth.player?12:0);i++) {
+        const r=rand(), angle=source?Math.atan2(source.line[3]-source.line[1],source.line[2]-source.line[0]):rand()*Math.PI*2;
+        const pos=source?rand():.5;
+        const x=source?source.line[0]+(source.line[2]-source.line[0])*pos:birth.x;
+        const y=source?source.line[1]+(source.line[3]-source.line[1])*pos:birth.y;
+        const kick=rand()*Math.PI*2, speed=.7+rand()*3.3+(birth.player&&i>=count?1.8:0);
+        this.particles.push({age:0,x,y,vx:(birth.xv||0)*.35+Math.cos(kick)*speed,vy:(birth.yv||0)*.35+Math.sin(kick)*speed,
+          angle:angle+(rand()-.5)*.8,spin:(rand()-.5)*.8,len:1.5+rand()*5+(birth.player&&i>=count?3:0),life:9+rand()*15,rgb,depth:loc.d,screenRand:r,playerExtra:!!birth.player&&i>=count});
+      }
+    }
+    if(this.particles.length>1600)this.particles.splice(0,this.particles.length-1600);
+    this.zapAge++;if(trace.zap)this.zapAge=0;this.lastZaps=g.level.plSuperZaps;
+    this.scoreDelta=this.lastScore===null?0:g.hero.score-this.lastScore;
+    this.lastScore=g.hero.score;
+    if(this.scoreDelta>0){this.scoreBurst=(trace.frame-(this.scoreTick??-99)<10?this.scoreBurst:0)+this.scoreDelta;this.scoreTick=trace.frame;}
+    if(g.events.includes('ZZFreeLife'))this.lifeTick=trace.frame;
+  }
+  drawStudy(ctx,g,trace,o) {
+    const style=this.studyStyle, s=collectScene(g), v=viewport(ctx.canvas.width,ctx.canvas.height,s.frame);
+    const palette=o.displayPalette||screenPalette(g), colors=palette.map(css), rgb=palette.map(fxRgb);
+    const px=1/v.scale, t=g.frameCounter/20, energy=o.energy/100, activity=o.activity/100, material=o.surfaces/100;
+    const halo=o.halo/100, lw=Math.max(px,o.lines/100), animated=o.motion&&!o.reduced;
+    ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle='#000';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    ctx.save(); ctx.beginPath();ctx.rect(v.ox,v.oy,v.w*v.scale,v.h*v.scale);ctx.clip();
+    ctx.setTransform(v.scale,0,0,v.scale,v.ox,v.oy);ctx.lineCap='round';ctx.lineJoin='round';
+    const parts=this.split(g,s), grid=g.grid;
+    const field=rgb[COLOR_BG2]||[80,180,255], levelRGB=fxRgb(g.levelClot()[COLOR_BG2]), spectrum=o.palette==='spectrum';
+    const evolving=animated&&o.evolve?.09*(1+Math.sin(t*.8)):0;
+    const theme=studyTheme(style,spectrum||o.reduced?levelRGB:field,{spectrum,evolution:evolving}),{near,far}=theme;
+    const live=trace.actors.filter(a=>a.kind==='Shot');
+    drawStudyBackground(ctx,style,o,{w:v.w,h:v.h,frame:o.backgroundFrame??g.frameCounter});
+    const moving=trace.fields?.at(-1), movingRanges=new Set(), travelSpots=new Set();
+    // The star tunnel is a real game layer even when the decorative background is black.
+    // Keep its emitted heads exactly in place, add a short radial streak towards the
+    // actual travelling vanishing point. No artificial new objects or full-screen flash.
+    for(const stars of trace.starfields||[])for(let j=0;j<stars.spots.length;j+=3){
+      travelSpots.add(stars.start+j);
+      const x=stars.spots[j],y=stars.spots[j+1],color=stars.spots[j+2],brightness=fxClamp(1-color/7,.12,1);
+      const tint=studyMix(far,near,brightness),radius=Math.hypot(x-stars.center[0],y-stars.center[1]);
+      const strength=Math.pow(brightness,.76)*(.8+.2*Math.min(energy,1));
+      const length=o.transitionStars==='streaks'&&!o.reduced&&animated?Math.min(30,radius*.16*Math.sqrt(brightness))*(o.starStreak/100):0;
+      if(length>1&&radius>0){
+        const tail=[x-(x-stars.center[0])/radius*length,y-(y-stars.center[1])/radius*length];
+        const grad=ctx.createLinearGradient(...tail,x,y);grad.addColorStop(0,fxCss(tint,0));grad.addColorStop(1,fxCss(tint,strength*.75));
+        if(halo)studyLine(ctx,tail,[x,y],fxCss(tint,strength*.12*halo),Math.max(px,2.7));
+        studyLine(ctx,tail,[x,y],grad,Math.max(px,.8+brightness*.7));
+      }
+      const size=Math.max(px,1+brightness*1.6);
+      ctx.fillStyle=fxCss(fxHot(tint,brightness*.55),strength);ctx.fillRect(x-size/2,y-size/2,size,size);
+    }
+    if(moving||grid&&g.fieldVisible) {
+      if(moving)for(let i=moving.start;i<moving.end;i+=5)movingRanges.add(i);
+      const point=moving?(i,d)=>studyTransitionPoint(moving,i,d/DEPTH):(i,d)=>[grid.x[i][d],grid.y[i][d]];
+      const n=moving?moving.n:grid.numsegs, wraps=moving?moving.wraps:!!grid.wraps;
+      const missing=i=>!moving&&g.hero.lanemissing[i];
+      const travelLight=moving?fxClamp(Math.sqrt(STARTDEPTH/(STARTDEPTH+Math.max(0,moving.nearDepth))),.3,1):1;
+      const fieldLW=lw*(.55+.45*travelLight);
+      const stageTheme=moving?studyTheme(style,spectrum||o.reduced?moving.levelRGB:moving.fieldRGB,{spectrum,evolution:evolving}):theme;
+      const stageNear=stageTheme.near,stageFar=stageTheme.far;
+      for(let i=0;i<n;i++){
+        const a=point(i,0),b=point(i+1,0),c=point(i+1,DEPTH),d=point(i,DEPTH);
+        const danger=!moving&&!!g.hero.lanestat[i], shots=live.filter(x=>x.args[0]===i).length;
+        const hit=moving?0:this.recent.reduce((m,e)=>e.lane===i?Math.max(m,1-e.age/16):m,0);
+        const active=o.surfaceMode==='reactive'?(shots*.16+hit*.7+(i===(moving?moving.lane:g.hero.lane)?.24:0))*activity:o.surfaceMode==='flowing'&&animated?(1+Math.sin(t*2+i*.71))*.22*activity:0;
+        const zap=o.reduced||moving||o.zapDesign==='original'?0:Math.max(0,1-this.zapAge/5)*.35;
+        const brightness=fxClamp(active+zap,0,1), face=style==='B';
+        const laneNear=spectrum?studyMix(stageNear,i%3===0?stageTheme.third:i%3===1?stageFar:stageNear,style==='C'?.18:.30):stageNear;
+        const laneFar=spectrum?studyMix(stageFar,laneNear,i%2?.12:.24):stageFar;
+        if(o.lane && !missing(i)){
+          const grad=ctx.createLinearGradient((a[0]+b[0])/2,(a[1]+b[1])/2,(c[0]+d[0])/2+.001,(c[1]+d[1])/2+.001);
+          const base=face?.25:style==='A'?.095:.040;
+          grad.addColorStop(0,fxCss(laneNear,Math.min(.46,(base+brightness*.20)*material*energy)*travelLight));
+          grad.addColorStop(style==='B'?.23:.42,fxCss(laneNear,Math.min(.24,(base*.60+brightness*.12)*material*energy)*travelLight));
+          grad.addColorStop(1,fxCss(laneFar,.035*material*travelLight));
+          studyPoly(ctx,[a,b,c,d]);ctx.fillStyle=grad;ctx.fill();
+        }
+        if(o.details&&!missing(i)){
+          const inside=(depth,u)=>studyMix(point(i,depth),point(i+1,depth),u);
+          if(style==='B'){
+            // An inset bevel and sparse panel seams stay inside the real surface.
+            // No opaque plates behind enemies.
+            const p=inside(2,.08),q=inside(2,.92),r=inside(13,.92),s=inside(13,.08);
+            studyPoly(ctx,[p,q,r,s]);ctx.fillStyle=fxCss(laneNear,.09*material*energy*travelLight);ctx.fill();
+            studyLine(ctx,p,q,fxCss(fxHot(laneNear,.45),.38*energy*travelLight),Math.max(px*.7,.65));
+            for(const dep of [24,58])studyLine(ctx,inside(dep,.07),inside(dep,.93),fxCss(laneFar,.16*energy*travelLight),Math.max(px*.65,.6));
+          }
+          if(style==='C'){
+            // Longitudinal conductive trims, not extra rings or collision lines.
+            for(const u of [.12,.88])for(const [from,to] of [[3,14],[21,34],[48,70]]){
+              studyLine(ctx,inside(from,u),inside(to,u),fxCss(laneNear,(.16+brightness*.26)*energy*travelLight),Math.max(px*.6,.7));
+            }
+          }
+          if(style==='A'&&o.lane&&o.surfaceMode==='reactive'&&!moving&&animated){
+            // Each pulse is anchored to an actual shot or impact and only spans
+            // a short section of that lane. No global impulse or changing physics.
+            const events=live.filter(x=>x.args[0]===i).map(x=>({d:x.args[1],strength:.30}));
+            for(const e of this.recent)if(e.lane===i&&e.age<7)events.push({d:e.d,strength:(1-e.age/7)*.48});
+            for(const e of events.slice(-4)){
+              const lo=fxClamp(e.d-7,0,DEPTH),hi=fxClamp(e.d+7,0,DEPTH),ink=fxHot(laneNear,.42);
+              if(hi>lo)for(const u of [.05,.95])studyLine(ctx,inside(lo,u),inside(hi,u),fxCss(ink,e.strength*activity*Math.min(energy,1)),Math.max(px,lw*.8));
+            }
+          }
+        }
+        // Exact borders, with a near/far gradient and a narrow luminous core.
+        const grad=ctx.createLinearGradient(a[0],a[1],d[0]+.001,d[1]+.001);
+        grad.addColorStop(0,fxCss(laneNear,.96*travelLight));grad.addColorStop(.48,fxCss(studyMix(laneNear,laneFar,.48),.85*travelLight));grad.addColorStop(1,fxCss(laneFar,.78*travelLight));
+        if(halo&&energy)studyLine(ctx,a,d,fxCss(laneNear,.09*halo*energy*travelLight),fieldLW+3);
+        if(o.depthWeight) {const mid=point(i,24);studyLine(ctx,a,mid,grad,fieldLW*1.25);studyLine(ctx,mid,d,grad,Math.max(px,fieldLW*.68));}
+        else studyLine(ctx,a,d,grad,fieldLW);
+        if(moving?.method==='flyGrid'&&(i===moving.lane||i===moving.lane+1||(wraps&&i===0&&moving.lane===n-1)))studyLine(ctx,a,d,fxCss(fxHot(moving.heroRGB,.25),.85),Math.max(px,fieldLW*.85));
+        if(!missing(i)){
+          if(halo&&energy)studyLine(ctx,a,b,fxCss(laneNear,.28*halo*energy*travelLight),fieldLW+(style==='C'?8:5));
+          studyLine(ctx,a,b,fxCss(laneNear,.95*travelLight),fieldLW*stageTheme.rim);
+          studyLine(ctx,a,b,fxCss(fxHot(laneNear,style==='C'?.55:.35),.96*travelLight),Math.max(px,fieldLW*.85));
+          if(style==='C'&&o.details){const p=[a[0]*.88+b[0]*.12,a[1]*.88+b[1]*.12],q=[a[0]*.12+b[0]*.88,a[1]*.12+b[1]*.88];studyLine(ctx,p,q,fxCss(fxHot(laneNear,.65),.94*travelLight),fieldLW*.7);}
+          studyLine(ctx,d,c,fxCss(laneFar,.75*travelLight),Math.max(px,fieldLW*.75));
+          if(o.hitFeedback&&zap)studyLine(ctx,a,b,fxCss(fxHot(laneNear,.65),zap),lw*2.4);
+          if(!moving&&!o.reduced&&o.zapDesign==='cascade'&&this.zapAge<9){
+            const front=fxClamp(this.zapAge*17-i%3*3,0,DEPTH),tail=Math.max(0,front-25),strength=(1-this.zapAge/9)*.85,hot=fxHot(laneNear,.83);
+            for(const j of [i,i+1]){studyLine(ctx,point(j,tail),point(j,front),fxCss(laneNear,strength*.22),lw+4);studyLine(ctx,point(j,tail),point(j,front),fxCss(hot,strength),lw*1.45);}
+          }
+          if(o.hitFeedback&&hit)studyLine(ctx,a,b,fxCss(fxHot(stageNear,.6),Math.min(.9,hit*energy)),lw*1.9);
+          if(o.rimAlerts&&danger){const p=[a[0]*.72+b[0]*.28,a[1]*.72+b[1]*.28],q=[a[0]*.28+b[0]*.72,a[1]*.28+b[1]*.72];studyLine(ctx,p,q,'#ffae64',lw*1.9);}
+        }
+      }
+      if(!wraps){
+        studyLine(ctx,point(n,0),point(n,DEPTH),fxCss(stageNear,.8*travelLight),fieldLW);
+        if(moving?.method==='flyGrid'&&moving.lane===n-1)studyLine(ctx,point(n,0),point(n,DEPTH),fxCss(fxHot(moving.heroRGB,.25),.85),Math.max(px,fieldLW*.85));
+      }
+    }else this.strokeList(ctx,parts.field,colors[COLOR_BG2],lw,px);
+    // Original geometry fragments and explosion events drive irregular particles, never rings.
+    if(o.debris!=='off'&&!o.reduced)for(const p of this.particles){
+      const life=p.life*o.particleLife/100;if(p.playerExtra&&o.deathDesign==='original'||p.age>=life || (o.debris==='coarse'&&p.screenRand<.5))continue;
+      const alpha=(1-p.age/life)*Math.min(1,energy), speed=o.particleSpeed/100;
+      const perspective=o.particleDepth==='depth'?1+(1-p.depth/DEPTH)*.6:1;
+      const x=p.x+p.vx*p.age*speed*perspective,y=p.y+p.vy*p.age*speed*perspective;
+      const angle=p.angle+p.spin*p.age*o.particleSpin/100,len=p.len*(1-p.age/life*.6)*o.particleSize/100*(o.debris==='coarse'?1.8:1);
+      studyLine(ctx,[x,y],[x+Math.cos(angle)*len,y+Math.sin(angle)*len],fxCss(studyReadable(p.rgb,.38),alpha*theme.particle),Math.max(px*.8,style==='B'?.95:.8));
+    }
+    const trailMode=STUDY_TRAIL_MODES[o.trails];
+    if(trailMode&&!o.reduced&&this.playerPoint)for(const p of this.trail){
+      const {life,alpha}=trailMode;if(p.age===0||p.age>=life||Math.hypot(p.point[0]-this.playerPoint[0],p.point[1]-this.playerPoint[1])<5)continue;
+      const a=(1-p.age/life)**2*alpha*Math.min(1,energy);
+      const model=studyPlayerModel(p.actor,o.playerDesign);
+      if(model){for(const part of model.parts.slice(0,1)){for(let i=1;i<part.points.length;i++)studyLine(ctx,part.points[i-1],part.points[i],fxCss(studyReadable(rgb[p.lines[4]],.38),a),Math.max(px,lw*.78));if(part.closed)studyLine(ctx,part.points.at(-1),part.points[0],fxCss(studyReadable(rgb[p.lines[4]],.38),a),Math.max(px,lw*.78));}}
+      else for(let i=0;i<p.lines.length;i+=5)studyLine(ctx,p.lines.slice(i,i+2),p.lines.slice(i+2,i+4),fxCss(rgb[p.lines[i+4]],a),Math.max(px,lw*.78));
+    }
+    // True shot lane and draw depth, not a fabricated projectile. Keep the actual spots on top.
+    if(o.shot!=='original'&&grid&&!o.reduced)for(const a of live){
+      const [lane,dep]=a.args;if(dep<0||dep>DEPTH||!grid.xc[lane])continue;
+      const q=a.spotEnd>a.spot?g.dl.spots.slice(a.spotEnd-3,a.spotEnd-1):[grid.xc[lane][dep],grid.yc[lane][dep]],prev=Math.max(0,dep-(o.shot==='streak'?11:4)),p=[grid.xc[lane][prev],grid.yc[lane][prev]];
+      const grad=ctx.createLinearGradient(p[0],p[1],q[0]+.001,q[1]+.001),col=studyReadable(rgb[g.level.shColor[0]],.46);
+      grad.addColorStop(0,fxCss(col,0));grad.addColorStop(1,fxCss(fxHot(col,.5),.9*energy));
+      if(o.shot==='streak'){const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy)||1,w=style==='B'?2.1:style==='C'?1.25:1.65;studyPoly(ctx,[p,[q[0]-dy/len*w,q[1]+dx/len*w],[q[0]+dy/len*w,q[1]-dx/len*w]]);ctx.fillStyle=grad;ctx.fill();}
+      else studyLine(ctx,p,q,grad,lw*(style==='C'?1.7:2.1));
+    }
+    const replaced=new Set(movingRanges),models=[];
+    for(const a of trace.actors){
+      if(!a.lines.length||a.kind==='Shot')continue;
+      if(a.kind==='Player'&&o.playerDesign!=='original'||a.kind==='Plasma'&&o.projectileDesign!=='original'||o.enemyDesign==='redux'&&!['Player','Plasma'].includes(a.kind)){
+        const model=a.kind==='Player'?studyPlayerModel(a,o.playerDesign):studyEnemyModel(a,grid,o.projectileDesign);
+        if(model){
+          for(let i=a.start;i<a.end;i+=5)replaced.add(i);
+          const original=rgb[a.lines[4]],accent=studyActorInk(a.kind,original,studyAccents[a.kind]||original,o.enemyStyle==='original'?0:o.enemyAccent/100*.82);
+          models.push({model,accent});continue;
+        }
+      }
+      const col=rgb[a.lines[4]], accent=studyActorInk(a.kind,col,studyAccents[a.kind]||col,o.enemyStyle==='original'?0:o.enemyAccent/100*.65);
+      const paths=studyClosedPaths(a.lines);
+      for(const path of paths){
+        const xs=path.map(p=>p[0]),ys=path.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+        if(o.object){
+          const grad=ctx.createLinearGradient(x,y,x+w+.001,y+h+.001), pul=a.kind==='Pulsar'?fxClamp(a.args[4]/30,0,1):0;
+          grad.addColorStop(0,fxCss(fxHot(accent,.2),Math.min(.72,material*(style==='B'?.43:.24)+pul*.13)));
+          grad.addColorStop(1,fxCss(accent,.085*material));
+          studyPoly(ctx,path);ctx.fillStyle=grad;ctx.fill();
+          if(o.enemyAnim&&animated){ctx.save();ctx.clip();const y2=y+h*((t*.8)%1);studyLine(ctx,[x,y2],[x+w,y2],fxCss(accent,.32*energy),1);ctx.restore();}
+          if(o.enemyStyle==='faceted'&&o.details){ctx.save();ctx.clip();const cx=x+w*.5,cy=y+h*.5;for(const point of path.slice(0,-1)){studyLine(ctx,[cx,cy],point,fxCss(fxHot(accent,.25),.42),.75);}ctx.restore();}
+        }
+      }
+      if(o.enemyStyle==='class'&&o.details&&a.kind!=='Player'){
+        // Entirely cosmetic: a different edge finish on each actual draw class.
+        for(let i=0;i<a.lines.length;i+=5){const p=a.lines.slice(i,i+2),q=a.lines.slice(i+2,i+4),mid=[(p[0]+q[0])/2,(p[1]+q[1])/2];
+          if(a.kind==='Tanker'&&i%10===0)studyLine(ctx,p,mid,fxCss(accent,.55),lw+1.6);
+          if(a.kind==='Pulsar'){const power=fxClamp(a.args[4]/30,0,1);studyLine(ctx,p,q,fxCss(accent,.12+power*.35),lw+2.5*power);}
+          if(a.kind==='Fuseball'&&i%10===0)studyLine(ctx,mid,q,fxCss(fxHot(accent,.2),.55),lw+1.5);
+          if(a.kind==='Spiker'&&i%15===0)studyLine(ctx,p,mid,fxCss(accent,.59),lw+1.6);
+          if(a.kind==='Flipper'&&i%15===0)studyLine(ctx,p,mid,fxCss(accent,.58),lw+1.4);
+        }
+      }
+      if(o.enemyStyle==='vertices')for(let i=0;i<a.lines.length;i+=5){ctx.fillStyle=fxCss(fxHot(accent,.6),.8);ctx.fillRect(a.lines[i]-1,a.lines[i+1]-1,2,2);}
+      if(halo&&energy)for(let i=0;i<a.lines.length;i+=5)studyLine(ctx,a.lines.slice(i,i+2),a.lines.slice(i+2,i+4),fxCss(accent,.32*halo*energy),lw+4);
+    }
+    // Only the six tagged live enemy models are replaced. All untagged vectors,
+    // Player, shots, original cracks, spikes and HUD stay exactly on their real path.
+    if(o.spikeDesign==='original')this.keyed(ctx,parts.spikes,colors[COLOR_BG1],lw,lw+2*px);
+    else{
+      for(let j=0;j<parts.spikes.length;j+=4)studySpike(ctx,parts.spikes.slice(j,j+2),parts.spikes.slice(j+2,j+4),rgb[COLOR_BG1],lw,px,o.spikeDesign,style);
+      for(const sp of trace.spikeLines||[]){studySpike(ctx,sp.tip,sp.base,rgb[sp.color],lw,px,o.spikeDesign,style);replaced.add(sp.start);}
+    }
+    const remaining=replaced.size?new Map():s.lines;
+    if(replaced.size)for(let i=0;i<g.dl.lines.length;i+=5)if(!replaced.has(i)){
+      const color=g.dl.lines[i+4];if(!remaining.has(color))remaining.set(color,[]);remaining.get(color).push(...g.dl.lines.slice(i,i+4));
+    }
+    for(const [color,l] of remaining)this.strokeList(ctx,l,colors[color],lw,px);
+    for(const {model,accent} of models)studyDrawModel(ctx,model,accent,o,style,lw,px,energy,material,halo,animated,t,rgb);
+    // A small hot core makes real objects legible even where the original palette is very dark.
+    for(const a of trace.actors)if(!replaced.has(a.start))for(let i=0;i<a.lines.length;i+=5){const col=rgb[a.lines[i+4]];studyLine(ctx,a.lines.slice(i,i+2),a.lines.slice(i+2,i+4),fxCss(studyReadable(col,a.kind==='Player'?.65:.36)),Math.max(px,lw*.69));}
+    const projectileSpots=new Map();
+    for(const a of trace.actors)if((a.kind==='Shot'&&o.shot!=='original')||(a.kind==='Plasma'&&o.projectileDesign!=='original')){
+      for(let i=a.spot;i<a.spotEnd;i+=3)projectileSpots.set(i,{kind:a.kind,head:a.kind==='Shot'&&i===a.spotEnd-3});
+    }
+    for(let i=0;i<s.spots.length;i+=3){
+      if(travelSpots.has(i))continue;
+      const x=s.spots[i],y=s.spots[i+1],col=rgb[s.spots[i+2]],tag=projectileSpots.get(i);
+      if(tag){
+        const ink=studyActorInk(tag.kind,col,tag.kind==='Shot'?[255,246,168]:studyAccents.Plasma,.26);
+        const size=Math.max(px,tag.head?2.35:1.25);
+        ctx.fillStyle=fxCss(tag.head?fxHot(ink,.67):ink,1);ctx.fillRect(x-size/2,y-size/2,size,size);
+        if(tag.head&&!o.reduced){studyLine(ctx,[x-1.4,y],[x+1.4,y],fxCss(ink,.86),Math.max(px,.85));}
+      }else{ctx.fillStyle=colors[s.spots[i+2]];ctx.fillRect(x-1.5,y-.5,3,1);ctx.fillRect(x-.5,y-1.5,1,3);}
+    }
+    for(let i=0;i<s.pixels.length;i+=3){ctx.fillStyle=colors[s.pixels[i+2]];ctx.fillRect(s.pixels[i]-.5,s.pixels[i+1]-.5,1,1);}
+    for(const [color,l] of parts.hud){
+      const weight=Math.max(px,o.hud==='bright'?1.55:1.1);
+      this.strokeList(ctx,l,'#000',weight+2*px,px,'square');
+      this.strokeList(ctx,l,fxCss(studyHUDInk(style,rgb[color])),weight,px,'square');
+    }
+    if(o.hud==='instrumented'){
+      // The real superzapper state (positive = strong remaining; zero = weak; negative = spent).
+      const z=g.level.plSuperZaps,label=z>0?'ZAP '+z+' FULL':z===0?'ZAP WEAK':'ZAP EMPTY';
+      const marks=textLines(label,355,20,2),ink=z<0?[144,151,169]:studyHUDInk(style,z===0?[255,181,77]:theme.edge);
+      this.strokeList(ctx,marks,'#000',3*px,px,'square');this.strokeList(ctx,marks,fxCss(ink),Math.max(px,1),px,'square');
+    }
+    if(o.scoreFeedback==='on'&&!o.reduced&&this.scoreTick!==undefined&&g.frameCounter-this.scoreTick<12){
+      const age=g.frameCounter-this.scoreTick,marks=textLines('+'+this.scoreBurst,16,83,2);
+      this.strokeList(ctx,marks,'#000',3*px,px,'square');this.strokeList(ctx,marks,fxCss(studyHUDInk(style,theme.third),(1-age/14)),Math.max(px,1.1),px,'square');
+    }
+    if(o.scoreFeedback==='on'&&!o.reduced&&this.lifeTick!==undefined&&g.frameCounter-this.lifeTick<24){
+      const marks=textLines('EXTRA SHIP',16,101,2);
+      this.strokeList(ctx,marks,'#000',3*px,px,'square');this.strokeList(ctx,marks,fxCss(studyHUDInk(style,theme.edge)),Math.max(px,1.1),px,'square');
+    }
+    ctx.restore();
+  }
+}
+
+// ---- src/render/production.mjs ----
+// SPDX-License-Identifier: GPL-2.0-only
+// The game's display (M6B): Classic, or one of the three owner-approved Redux appearances drawn by the
+// M6 study renderer (src/render/fx/redux-study.mjs). It reads screens and never changes them.
+//
+// Classic is exactly the existing Display (M3C/M5): the same calls, the same options. The Redux
+// appearances watch every step of every game (the run and the title demos) whichever renderer is shown,
+// so switching at any moment, in play, in a fly-through or between levels, finds the trail, the debris
+// and the travel layers already in place: nothing is reset and no frame falls back to Classic.
+//
+// Watching a step (studyStep) wraps the game's drawing methods for the length of that step only and
+// records what they emit; the game's state, display list, sounds and events are unchanged
+// (tests/m6b.test.mjs checks them step by step, across switches).
+
+
+
+
+
+const REDUX_APPEARANCES = [['A', 'Spectral'], ['B', 'Glass'], ['C', 'Rails']];
+const appearanceName = (key) => (REDUX_APPEARANCES.find(([k]) => k === key) || REDUX_APPEARANCES[0])[1];
+// The backdrops the owner kept (the study's Atmospheric horizon and variant D are retired).
+const REDUX_BACKDROPS = [['black', 'Black'], ['stars', 'Deep-space starfield'], ['nebula', 'Nebula clouds'], ['aurora', 'Ion aurora']];
+
+// The approved Intense configuration, locked. These are the M6 study's starting values at its approved
+// head (2b8b74d, unchanged through bea9240): Intense = effect intensity 95, line weight 125, surfaces
+// 135, halo 50, with every surface switch, the redesigned enemies, tapered fire, fine debris, the
+// subtle short trail, particle ship destruction and the lane cascade. The owner approved the same
+// Intense values for all three appearances; A, B and C differ by their material (redux-materials.mjs).
+// Written out here, not imported, so later experiments in the study cannot move the game.
+const INTENSE = Object.freeze({
+  energy: 95, lines: 125, surfaces: 135, halo: 50, activity: 70,
+  palette: 'spectrum', surfaceMode: 'reactive', lane: true, object: true, details: true, motion: true,
+  depthWeight: true, rimAlerts: true, enemyAnim: true, hitFeedback: true, evolve: true,
+  shot: 'streak', debris: 'spray', trails: 'subtle', enemyDesign: 'redux', enemyStyle: 'class', enemyAccent: 70,
+  particleDepth: 'screen', particleSpeed: 100, particleLife: 100, particleSize: 100, particleSpin: 100,
+  playerDesign: 'wing', projectileDesign: 'dart', spikeDesign: 'needle', zapDesign: 'cascade', deathDesign: 'shards', shellDesign: 'material',
+  background: 'black', backgroundStrength: 45, backgroundMotion: 35, backgroundDetail: 65, transitionStars: 'streaks', starStreak: 65, hud: 'original', scoreFeedback: 'off', reduced: false,
+});
+const REDUX_PRESETS = Object.freeze({ A: INTENSE, B: INTENSE, C: INTENSE });
+
+// Decorative-effects fallback: what is dropped when the frame rate stays low. Decoration only: the
+// halo strokes, backdrop animation (the backdrop stays, still) and the ship trail. Fields, enemies,
+// shots, spikes, debris and the HUD are untouched, and the game's speed never depends on drawing.
+const DECOR_LITE = Object.freeze({ halo: 0, backgroundMotion: 0, trails: 'off' });
+
+// Steps of a rebuilt (resumed) run watched before it is shown, so a resumed run's first frame has the
+// same trail and debris as if it had never been suspended. The longest-lived decoration (debris) lasts
+// under 50 steps.
+const REDUX_HISTORY_STEPS = 64;
+
+class ProductionDisplay extends Display {
+  constructor(args = {}) {
+    super(args);
+    this.renderer = 'classic'; this.appearance = 'A'; this.reduxBackground = 'black'; this.lite = false;
+    this.studyGame = null; this.studyRenderer = null; this.studyTrace = null;
+  }
+
+  // s: the settings record (v7). The Classic part is the M3C Display with its own look fixed to Classic.
+  configure(s) {
+    super.configure({ look: 'classic', background: s.background, reduceFlashing: s.reduceFlashing });
+    this.renderer = s.renderer === 'redux' ? 'redux' : 'classic';
+    this.appearance = Object.hasOwn(REDUX_PRESETS, s.appearance) ? s.appearance : 'A';
+    this.reduxBackground = REDUX_BACKDROPS.some(([k]) => k === s.reduxBackground) ? s.reduxBackground : 'black';
+  }
+
+  get reduxShown() { return this.renderer === 'redux'; }
+
+  // The study options in force for an appearance (default: the selected one).
+  reduxOptions(appearance = this.appearance) {
+    return { ...REDUX_PRESETS[appearance] || REDUX_PRESETS.A, background: this.reduxBackground, ...(this.lite ? DECOR_LITE : {}),
+      reduced: this.prefersReducedMotion || this.reducingFlashes };
+  }
+
+  static gameOf(screen) { return screen instanceof Game ? screen : screen && screen.demo instanceof Game ? screen.demo : null; }
+
+  ensureStudy(game) {
+    if (game === this.studyGame) return;
+    this.studyGame = game; this.studyTrace = studyInitialTrace(game); this.studyRenderer = new ReduxStudyRenderer(this.appearance);
+  }
+
+  // Take one step of screen (takeStep does it) and watch what its game draws. Returns takeStep's result.
+  track(screen, takeStep) {
+    const game = ProductionDisplay.gameOf(screen);
+    if (!game) return takeStep();
+    this.ensureStudy(game);
+    const frame = game.frameCounter;
+    let result;
+    const trace = studyStep({ game, step: () => { result = takeStep(); } });
+    if (game.frameCounter !== frame) { this.studyTrace = trace; this.studyRenderer.observeStudy(game, trace); }
+    return result;
+  }
+
+  // details: overlay (title branding), advanced (a step was taken), as: force 'classic' or 'redux' for one
+  // draw (the settings preview), appearance: likewise.
+  draw(ctx, screen, details = {}) {
+    const shown = details.as || this.renderer;
+    if (shown !== 'redux') return super.draw(ctx, screen, details);
+    const appearance = details.appearance || this.appearance;
+    const o = this.reduxOptions(appearance), game = ProductionDisplay.gameOf(screen);
+    if (!game) { drawStudyShell(ctx, screen, o, appearance, details.overlay || null); return; }
+    this.ensureStudy(game);
+    this.studyRenderer.studyStyle = appearance;
+    if (this.reducingFlashes) { this.flash.setMode(this.flashMode); o.displayPalette = this.flash.apply(screenPalette(game), game, details.advanced !== false); }
+    else this.flash.shown = null;
+    this.studyRenderer.drawStudy(ctx, game, this.studyTrace, o);
+  }
+}
+
+// Decorative-effects fallback (M6B): engages once the frame interval has averaged above limitMs for
+// `frames` consecutive drawn frames of a Redux appearance. It then stays engaged for the page (no
+// flicker between the two). Only frames that ran the game are fed; pauses reset the count.
+class FrameBudget {
+  constructor({ limitMs = 1000 / 42, frames = 120 } = {}) { this.limitMs = limitMs; this.frames = frames; this.reset(); this.engaged = false; }
+  reset() { this.count = 0; this.total = 0; }
+  // dt: milliseconds since the previous frame. Returns true on the frame it engages.
+  feed(dt) {
+    if (this.engaged) return false;
+    if (!(dt > 0) || dt > 250) { this.reset(); return false; }   // a stall or a return from elsewhere
+    this.count++; this.total += dt;
+    if (this.count < this.frames) return false;
+    const slow = this.total / this.count > this.limitMs;
+    this.reset();
+    if (slow) this.engaged = true;
+    return slow;
+  }
+}
+
 // ---- src/shell/brand.mjs ----
 // SPDX-License-Identifier: GPL-2.0-only
 // Title branding (M3C). The owner chose B ("outline") on 2026-12-15; it is the default with every
@@ -4937,9 +6920,13 @@ class TitleBrand {
 // them can be bound. Ctrl, Alt / Option and Cmd are left to the browser's shortcuts (M4A reliability
 // pass): a key pressed with one of them never reaches the game, so they cannot be bound either. Shift
 // can (the original keyboard turns counter-clockwise with it).
+//
+// toggleRenderer (M6B) is a shell action, not a game control: it switches the picture between Classic
+// and the chosen Redux appearance and never reaches the game's input, so it cannot change a run. It has
+// no mouse or gamepad button.
 
-const ACTIONS = ['right', 'left', 'fire', 'zap', 'pause'];
-const ACTION_LABELS = { right: 'Turn clockwise ("right")', left: 'Turn counter-clockwise ("left")', fire: 'Fire', zap: 'Superzapper', pause: 'Pause' };
+const ACTIONS = ['right', 'left', 'fire', 'zap', 'pause', 'toggleRenderer'];
+const ACTION_LABELS = { right: 'Turn clockwise ("right")', left: 'Turn counter-clockwise ("left")', fire: 'Fire', zap: 'Superzapper', pause: 'Pause', toggleRenderer: 'Toggle Classic / Redux' };
 const SLOTS = 2;                                      // keys per action
 const MOUSE_ACTIONS = ['fire', 'zap', 'pause', 'none'];
 const PAD_ACTIONS = ['fire', 'zap', 'pause'];
@@ -4951,13 +6938,13 @@ const RESERVED_KEYS = ['Escape', 'Tab', 'Minus', 'Equal', 'NumpadSubtract', 'Num
 const PRESETS = {
   // The browser defaults since M1 (README "proposed initial controls").
   modern: {
-    keys: { right: ['ArrowRight', 'KeyD'], left: ['ArrowLeft', 'KeyA'], fire: ['Space'], zap: ['KeyE'], pause: ['KeyP'] },
+    keys: { right: ['ArrowRight', 'KeyD'], left: ['ArrowLeft', 'KeyA'], fire: ['Space'], zap: ['KeyE'], pause: ['KeyP'], toggleRenderer: ['KeyR'] },
     mouse: { 0: 'fire', 1: 'pause', 2: 'zap' },
   },
   // The shipped game's keys (KEYS 128). The original had no mouse zap; the right button is kept as
   // zap here only because browsers have one; the original pause key was P.
   original: {
-    keys: { right: ['KeyZ'], left: ['ShiftLeft', 'ShiftRight'], fire: ['Comma'], zap: ['Space'], pause: ['KeyP'] },
+    keys: { right: ['KeyZ'], left: ['ShiftLeft', 'ShiftRight'], fire: ['Comma'], zap: ['Space'], pause: ['KeyP'], toggleRenderer: ['KeyR'] },
     mouse: { 0: 'fire', 1: 'pause', 2: 'zap' },
   },
 };
@@ -5001,9 +6988,10 @@ function clearKey(keys, action, slot) {
 }
 
 // Actions left without any way to perform them (no key, and no mouse or pad button): reported so the
-// settings can warn. Pause always has Escape, so it is never stranded.
+// settings can warn. Pause always has Escape, so it is never stranded; the renderer toggle is optional
+// (the Display settings choose the look too).
 function unboundActions(keys, mouse, pad = null) {
-  return ACTIONS.filter((a) => a !== 'pause' && !keys[a].length && !Object.values(mouse).includes(a) && !(pad && pad.enabled && (a === 'left' || a === 'right' || pad.buttons[a] !== undefined)));
+  return ACTIONS.filter((a) => a !== 'pause' && a !== 'toggleRenderer' && !keys[a].length && !Object.values(mouse).includes(a) && !(pad && pad.enabled && (a === 'left' || a === 'right' || pad.buttons[a] !== undefined)));
 }
 
 function validKeys(keys) {
@@ -5048,12 +7036,20 @@ function keyLabel(code) {
 
 
 const RECORDS_VERSION = 1;
-const SETTINGS_VERSION = 6;
+const SETTINGS_VERSION = 7;
 const AUTOFIRE_NAMES = ['off', 'toggle', 'always'];
 const PROGRESSION_NAMES = ['saved', 'session'];
 const AUDIO_MIXING = ['classic', 'layered'];
 const SOUND_SET_NAMES = ['original', 'authored'];
-const LOOK_NAMES = ['classic', 'redux'];
+const LOOK_NAMES = ['classic', 'redux'];          // settings v4 to v6 only (M3C look)
+// M6B: the renderer in use (R switches), the Redux appearance it switches to, and that appearance's
+// backdrop. The appearance keys are the M6 study's A, B and C; their values are locked in
+// src/render/production.mjs.
+const RENDERER_NAMES = ['classic', 'redux'];
+const APPEARANCE_NAMES = ['A', 'B', 'C'];
+const REDUX_BACKGROUND_NAMES = ['black', 'stars', 'nebula', 'aurora'];
+const REDUCE_MOTION_NAMES = ['auto', 'on'];
+const DECOR_FALLBACK_NAMES = ['auto', 'off'];
 const BACKGROUND_NAMES = ['black', 'subtle', 'dynamic'];
 const REDUCE_FLASHING_NAMES = ['auto', 'off', 'on', 'strict'];
 const TITLE_NAMES = ['classic', 'rule', 'outline', 'segment'];
@@ -5071,7 +7067,10 @@ function defaultRecords(data) {
 
 function defaultSettings() {
   return {
-    version: SETTINGS_VERSION, mouseMode: 'right-clockwise', sensitivity: 4, reverseKeys: false, restart: 0, showFuseScores: true,
+    // Steering (M6B, the reversed-control correction of the M6 review, cba7b82): arrow keys, gamepad and
+    // horizontal mouse move the ship the way they point along the bottom of the field, where it starts.
+    // The original rotary convention ("right" = clockwise) stays one choice away.
+    version: SETTINGS_VERSION, ...DIRECTION_DEFAULTS, sensitivity: 4, restart: 0, showFuseScores: true,
     // Sound (M3B). Sound on and loud sounds on, as DFLT 128 of the shipped game (soundOff 0, noLoudSounds 0).
     masterVolume: 70, sfxVolume: 100, muted: false, loudSounds: true, audioMixing: 'classic', soundSet: 'original',
     // Display (M3C, owner approval 2026-12-15): the Classic renderer, the Dynamic background and title
@@ -5083,6 +7082,11 @@ function defaultSettings() {
     ...controlDefaults(),
   };
 }
+
+// The corrected steering pair. reverseKeys true: the "right" key and the gamepad's right turn
+// counter-clockwise, which is rightward along the bottom; left-clockwise: moving the mouse right does
+// the same.
+const DIRECTION_DEFAULTS = Object.freeze({ mouseMode: 'left-clockwise', reverseKeys: true });
 
 function controlDefaults() {
   const b = presetBindings('modern');
@@ -5123,16 +7127,23 @@ function checkRecords(raw, data) {
 
 // Settings version 1 (M2A input options) had only the three control choices; version 2 (M3A) added
 // the mode and Show Fuseball Scores; version 3 (M3B) sound; version 4 (the M3C review candidate) the
-// display settings; version 5 (M3C final) records which display settings were chosen.
-const VISUAL_KEYS = ['look', 'background', 'glow', 'thickness', 'particles', 'trails', 'reduceFlashing', 'titleTreatment'];
+// display settings; version 5 (M3C final) records which display settings were chosen; version 6 (M4A)
+// controls. Version 7 (M6B) replaces the M3C look and its effect sliders (glow, lines, particles,
+// trails) with the renderer, the Redux appearance and its backdrop, adds Reduce motion and the
+// decorative-effects fallback, the renderer toggle key, and the corrected steering defaults.
+const VISUAL_KEYS = ['renderer', 'appearance', 'reduxBackground', 'background', 'reduceMotion', 'reduceFlashing', 'decorFallback', 'titleTreatment'];
+// Classic stays the first-launch renderer (owner decision); Spectral (A) is the appearance R switches to
+// until another is chosen; Black is the study's starting backdrop.
 function visualDefaults() {
-  return { look: 'classic', background: 'dynamic', glow: 40, thickness: 125, particles: 40, trails: 0, reduceFlashing: 'auto', titleTreatment: 'outline' };
+  return { renderer: 'classic', appearance: 'A', reduxBackground: 'black', background: 'dynamic', reduceMotion: 'auto', reduceFlashing: 'auto', decorFallback: 'auto', titleTreatment: 'outline' };
 }
+// Settings v5 and v6 display keys (M3C).
+const V6_VISUAL_KEYS = ['look', 'background', 'glow', 'thickness', 'particles', 'trails', 'reduceFlashing', 'titleTreatment'];
 // What the M3C review candidate (settings v4) used as defaults. It saved every value, so a v4 value is
 // taken as the player's choice only when it differs from these; equal values get today's defaults.
 const V4_VISUAL_DEFAULTS = { look: 'classic', background: 'black', glow: 50, thickness: 150, particles: 40, trails: 0, reduceFlashing: 'auto', titleTreatment: 'classic' };
 // The exact original presentation, for purists: Classic renderer, black background, original title.
-const ORIGINAL_PRESET = { look: 'classic', background: 'black', titleTreatment: 'classic' };
+const ORIGINAL_PRESET = { renderer: 'classic', background: 'black', titleTreatment: 'classic' };
 
 function audioDefaults(def) {
   return { masterVolume: def.masterVolume, sfxVolume: def.sfxVolume, muted: def.muted, loudSounds: def.loudSounds, audioMixing: def.audioMixing, soundSet: def.soundSet };
@@ -5146,10 +7157,30 @@ function checkSettings(raw) {
   if (raw.version === undefined || raw.version === 1) { migrated = true; src.restart = 0; src.showFuseScores = true; }
   if (raw.version === undefined || raw.version === 1 || raw.version === 2) { migrated = true; Object.assign(src, audioDefaults(def)); }
   if (raw.version === undefined || raw.version === 1 || raw.version === 2 || raw.version === 3) { migrated = true; Object.assign(src, visualDefaults(), { explicit: [] }); }
-  else if (raw.version === 4) { migrated = true; src.explicit = VISUAL_KEYS.filter((k) => raw[k] !== undefined && raw[k] !== V4_VISUAL_DEFAULTS[k]); }
+  else if (raw.version === 4) { migrated = true; src.explicit = V6_VISUAL_KEYS.filter((k) => raw[k] !== undefined && raw[k] !== V4_VISUAL_DEFAULTS[k]); }
   // Up to version 5, "Reverse keys and wheel" was one box: it now sets both reversals.
   if (raw.version === undefined || (raw.version >= 1 && raw.version <= 5)) { migrated = true; Object.assign(src, controlDefaults(), { reverseWheel: !!raw.reverseKeys }); }
-  else if (raw.version !== SETTINGS_VERSION) { problems.push('settings: unknown version'); return { settings: def, problems, migrated: false }; }
+  else if (raw.version === 6) {
+    // Version 6 keys have no renderer toggle: it gets R unless R already does something else.
+    migrated = true;
+    if (src.keys && typeof src.keys === 'object' && !Array.isArray(src.keys) && src.keys.toggleRenderer === undefined) {
+      const taken = Object.values(src.keys).some((l) => Array.isArray(l) && l.includes('KeyR'));
+      src.keys = { ...src.keys, toggleRenderer: taken ? [] : ['KeyR'] };
+    }
+  } else if (raw.version !== SETTINGS_VERSION) { problems.push('settings: unknown version'); return { settings: def, problems, migrated: false }; }
+  if (raw.version !== SETTINGS_VERSION) {
+    // Before version 7 the defaults were the original rotary pair. Earlier records did not track which
+    // steering choices were deliberate, so the old default is corrected once (as the M6 review did):
+    // the mouse's "right turns clockwise" becomes "left turns clockwise" and the keys and gamepad
+    // follow the screen. Directional and vertical mouse modes, sensitivity, bindings and the wheel stay.
+    if (src.mouseMode === undefined || src.mouseMode === 'right-clockwise') src.mouseMode = DIRECTION_DEFAULTS.mouseMode;
+    src.reverseKeys = DIRECTION_DEFAULTS.reverseKeys;
+    // The M3C display: a chosen Redux look carries over as the Redux renderer (in the first appearance);
+    // the effect sliders belonged to that renderer alone and are gone; the rest keeps its meaning.
+    const old = Array.isArray(src.explicit) ? src.explicit : [];
+    src.explicit = old.filter((k) => ['background', 'reduceFlashing', 'titleTreatment'].includes(k));
+    if (old.includes('look')) { src.renderer = src.look === 'redux' ? 'redux' : 'classic'; src.explicit.push('renderer'); }
+  }
   const out = { ...def };
   if (MOUSE_MODE_NAMES.includes(src.mouseMode)) out.mouseMode = src.mouseMode; else if (src.mouseMode !== undefined) problems.push('settings.mouseMode');
   if ([2, 3, 4, 7].includes(src.sensitivity)) out.sensitivity = src.sensitivity; else if (src.sensitivity !== undefined) problems.push('settings.sensitivity');
@@ -5175,8 +7206,9 @@ function checkSettings(raw) {
   if (src.explicit !== undefined && !Array.isArray(src.explicit)) problems.push('settings.explicit');
   out.explicit = [];
   const valid = {
-    look: (v) => LOOK_NAMES.includes(v), background: (v) => BACKGROUND_NAMES.includes(v), reduceFlashing: (v) => REDUCE_FLASHING_NAMES.includes(v),
-    titleTreatment: (v) => TITLE_NAMES.includes(v), glow: (v) => isInt(v, 0, 100), thickness: (v) => isInt(v, 50, 300), particles: (v) => isInt(v, 0, 100), trails: (v) => isInt(v, 0, 60),
+    renderer: (v) => RENDERER_NAMES.includes(v), appearance: (v) => APPEARANCE_NAMES.includes(v), reduxBackground: (v) => REDUX_BACKGROUND_NAMES.includes(v),
+    background: (v) => BACKGROUND_NAMES.includes(v), reduceMotion: (v) => REDUCE_MOTION_NAMES.includes(v), reduceFlashing: (v) => REDUCE_FLASHING_NAMES.includes(v),
+    decorFallback: (v) => DECOR_FALLBACK_NAMES.includes(v), titleTreatment: (v) => TITLE_NAMES.includes(v),
   };
   for (const k of explicit) {
     if (valid[k](src[k])) { out[k] = src[k]; out.explicit.push(k); } else problems.push('settings.' + k);
@@ -5364,13 +7396,15 @@ class GamepadInput {
 //   5. Escape, or the pause action, pauses a screen that is running (on the name entry only Escape:
 //      every letter types there, Highscores.c GetInitials).
 //   6. Nothing else while the options panel or a pause is up.
-//   7. The game: bound keys; the screens around it: name entry, Q / Return back, the level select's
+//   7. The renderer toggle key (M6B, R by default) on a running title, level select or game, never on
+//      the name entry (every letter types there). Not a game input: it never reaches the run.
+//   8. The game: bound keys; the screens around it: name entry, Q / Return back, the level select's
 //      scroll, any other key starts.
 // ev: { code, key, ctrl, alt, meta, repeat, inField }. ctx: { capturing, resumePending, screen
 // ('none' | 'title' | 'select' | 'game' | 'gameover'), active (a screen running, no panel up),
 // bound (the key's action or null), reverseKeys }.
 // Returns { route, prevent, ... }: route is one of browser, capture, stay-paused, volume, pause,
-// ignore, game, type, quit, scroll (with dir), start.
+// ignore, toggle-renderer, game, type, quit, scroll (with dir), start.
 const VOLUME_STEP = { '-': -1, '_': -1, '=': 1, '+': 1 };   // GameEvent.c: SKVolume(volume -/+ 1)
 
 function keyRoute(ev, ctx) {
@@ -5381,6 +7415,7 @@ function keyRoute(ev, ctx) {
   const typing = ctx.screen === 'gameover' && ctx.active;
   if (ev.code === 'Escape' || (ctx.bound === 'pause' && !typing)) return ctx.active ? { route: 'pause', prevent: true } : { route: 'ignore', prevent: false };
   if (!ctx.active) return { route: 'ignore', prevent: false };
+  if (ctx.bound === 'toggleRenderer' && !typing) return ev.repeat ? { route: 'ignore', prevent: true } : { route: 'toggle-renderer', prevent: true };
   if (ctx.screen === 'game') return { route: 'game', prevent: !!ctx.bound };
   if (ctx.screen === 'gameover') return { route: 'type', prevent: true };
   if (ev.code === 'KeyQ' || ev.code === 'Enter' || ev.code === 'NumpadEnter') return { route: 'quit', prevent: true };
@@ -5592,10 +7627,10 @@ function unpackInput(p) {
 
 
 
-const SETTINGS_KEY = 'arashi-redux.settings.v6';
+const SETTINGS_KEY = 'arashi-redux.settings.v7';
 // Older keys, newest first. They are read once when there is no current record and left in place,
 // so an older build on the same site (the preview) still finds its own settings.
-const PREVIOUS_SETTINGS_KEYS = ['arashi-redux.settings.v5', 'arashi-redux.settings.v4', 'arashi-redux.settings.v3', 'arashi-redux.settings.v2'];
+const PREVIOUS_SETTINGS_KEYS = ['arashi-redux.settings.v6', 'arashi-redux.settings.v5', 'arashi-redux.settings.v4', 'arashi-redux.settings.v3', 'arashi-redux.settings.v2'];
 const LEGACY_SETTINGS_KEY = 'arashi-redux.controls.v1';
 const RECORDS_KEY = 'arashi-redux.records.v1';
 // Arcade progress and statistics (M4A): a key of their own, so older builds sharing the score tables
@@ -5898,7 +7933,10 @@ function checkRecord(raw, mode, dataHash) {
 // Rebuild: a new game from the record's start, stepped through its inputs, in slices so a page can
 // show progress. Returns an object with step(n) (advance up to n steps; returns true when done),
 // done, game, and verify() (the state hash matches the record's).
-function rebuilder(data, record, steps) {
+// watch (M6B, optional): watch(game, stepIt) is called for each of the last watchSteps steps instead of
+// stepping directly; it must call stepIt() exactly once. The display uses it to see the last moments of
+// a resumed run, as it would have in play. It cannot change the game: verify() still decides.
+function rebuilder(data, record, steps, { watch = null, watchSteps = 0 } = {}) {
   const s = record.start;
   const game = new Game(data, { seed: s.seed, startLevel: s.startLevel, options: { ...s.options }, restart: s.restart, scoreTable: s.scoreTable, savedGame: s.saved ? { ...s.saved } : null });
   const changes = record.optionChanges;
@@ -5913,7 +7951,9 @@ function rebuilder(data, record, steps) {
       for (; i < end; i++) {
         applyChanges();
         if (game.phase === 'over') return true;           // cannot happen for a sound record; verify() fails
-        game.step(unpackInput(steps[i]));
+        const input = unpackInput(steps[i]);
+        if (watch && i >= steps.length - watchSteps) watch(game, () => game.step(input));
+        else game.step(input);
       }
       if (i >= steps.length) applyChanges();
       return i >= steps.length;
@@ -5979,8 +8019,8 @@ function slotLock(nav) {
 const noTick = () => Promise.resolve();
 
 // Rebuild a checked record in slices; true if it matches its check values.
-async function rebuildChecked(data, record, steps, tick, progress) {
-  const rb = rebuilder(data, record, steps);
+async function rebuildChecked(data, record, steps, tick, progress, watch = null) {
+  const rb = rebuilder(data, record, steps, watch || {});
   while (!rb.step(REBUILD_SLICE)) { if (progress) progress(rb.position / steps.length); await tick(); }
   return rb.verify() ? rb.game : null;
 }
@@ -6007,7 +8047,8 @@ function suspendToSlot({ storage, lock, data, dataHash, mode, record, expectText
 // record, steps, game } or { state, problem? }: none (empty now), changed (not what was shown),
 // unavailable, invalid, mismatch (did not rebuild exactly), kept (could not be taken out; still
 // stored), uncertain (whether it was taken out is unknown). Only 'resumed' may be played.
-function resumeFromSlot({ storage, lock, data, dataHash, mode, presentedText, tick = noTick, progress = null }) {
+// watch: optional { watch, watchSteps } for the rebuild (suspend.mjs rebuilder).
+function resumeFromSlot({ storage, lock, data, dataHash, mode, presentedText, tick = noTick, progress = null, watch = null }) {
   return lock(async () => {
     const got = storage.loadSuspended(mode);
     if (got.unavailable) return { state: 'unavailable' };
@@ -6016,7 +8057,7 @@ function resumeFromSlot({ storage, lock, data, dataHash, mode, presentedText, ti
     if (got.unreadable) return { state: 'invalid', problem: 'The suspended run is unreadable.' };
     const chk = checkRecord(got.value, mode, dataHash);
     if (!chk.record) return { state: 'invalid', problem: chk.problem };
-    const game = await rebuildChecked(data, chk.record, chk.steps, tick, progress);
+    const game = await rebuildChecked(data, chk.record, chk.steps, tick, progress, watch);
     if (!game) return { state: 'mismatch' };
     const rm = storage.removeSuspended(mode, got.text);
     if (rm.state === 'removed') return { state: 'resumed', record: chk.record, steps: chk.steps, game };
@@ -6503,8 +8544,9 @@ function startApp(data, win = window, soundPack = null) {
   const padEnabled = $('pad-enabled'), padDeadZone = $('pad-dead-zone'), padStatus = $('pad-status'), controlsStatus = $('controls-status');
   const hudInfoBox = $('hud-info'), autoResumeBox = $('auto-resume'), progressText = $('progress-text');
   const masterVolume = $('master-volume'), sfxVolume = $('sfx-volume'), muted = $('muted'), loudSounds = $('loud-sounds');
-  const lookSelect = $('look'), backgroundSelect = $('background'), glowRange = $('glow'), thicknessRange = $('thickness');
-  const particlesRange = $('particles'), trailsRange = $('trails'), reduceFlashSelect = $('reduce-flashing'), titleSelect = $('title-treatment');
+  const appearanceSelect = $('appearance'), reduxBackgroundSelect = $('redux-background'), backgroundSelect = $('background'), reduceMotionSelect = $('reduce-motion');
+  const decorFallbackBox = $('decor-fallback'), reduceFlashSelect = $('reduce-flashing'), titleSelect = $('title-treatment');
+  const previewCanvas = $('display-preview'), rendererState = $('renderer-state'), toast = $('renderer-toast');
   const soundSet = $('sound-set'), audioMixing = $('audio-mixing'), soundCheck = $('sound-check'), soundPlay = $('sound-play'), audioState = $('audio-state');
   const storageNote = $('storage-note');
   const params = new URLSearchParams(win.location.search);
@@ -6527,10 +8569,12 @@ function startApp(data, win = window, soundPack = null) {
   let audio;
   try { audio = new AudioEngine({ settings, sounds: soundsFor(settings.soundSet) }); } catch { audio = new AudioEngine({ createContext: null, settings }); }
   const motionQuery = win.matchMedia ? win.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  const display = new Display({
-    createCanvas: (w, h) => { const c = doc.createElement('canvas'); c.width = w; c.height = h; return c; },
-    prefersReducedMotion: !!(motionQuery && motionQuery.matches),
-  });
+  let systemReducedMotion = !!(motionQuery && motionQuery.matches);
+  const createCanvas = (w, h) => { const c = doc.createElement('canvas'); c.width = w; c.height = h; return c; };
+  // M6B: Classic or a Redux appearance; it watches every game step either way (render/production.mjs).
+  const display = new ProductionDisplay({ createCanvas, prefersReducedMotion: systemReducedMotion });
+  const frameBudget = new FrameBudget();
+  let budgetLast = null, toastTimer = null, preview = null;
   let brand = new TitleBrand('classic');
   let audioClock = 0;                               // game time in seconds: the steps' ticks, never the wall clock
   const options = { ...DEFAULT_OPTIONS };
@@ -6573,12 +8617,11 @@ function startApp(data, win = window, soundPack = null) {
     muted.checked = settings.muted;
     loudSounds.checked = settings.loudSounds;
     audioMixing.value = settings.audioMixing;
-    lookSelect.value = settings.look;
+    appearanceSelect.value = settings.appearance;
+    reduxBackgroundSelect.value = settings.reduxBackground;
     backgroundSelect.value = settings.background;
-    glowRange.value = String(settings.glow);
-    thicknessRange.value = String(settings.thickness);
-    particlesRange.value = String(settings.particles);
-    trailsRange.value = String(settings.trails);
+    reduceMotionSelect.value = settings.reduceMotion;
+    decorFallbackBox.checked = settings.decorFallback === 'auto';
     reduceFlashSelect.value = settings.reduceFlashing;
     titleSelect.value = settings.titleTreatment;
     progressionSelect.value = settings.progression;
@@ -6652,6 +8695,7 @@ function startApp(data, win = window, soundPack = null) {
     gamepad.configure(settings.pad);
     const stranded = unboundActions(settings.keys, settings.mouseButtons, settings.pad);
     if (stranded.length) controlsStatus.textContent = 'Not bound: ' + stranded.map((a) => ACTION_LABELS[a]).join(', ') + '.';
+    showRendererState();                           // it names the toggle key
   }
   // The key table: two keys per action, each with a Change button (press a key; Escape cancels).
   function showKeys() {
@@ -6660,7 +8704,10 @@ function startApp(data, win = window, soundPack = null) {
     for (const a of ACTIONS) {
       const tr = doc.createElement('tr'), th = doc.createElement('th');
       th.scope = 'row';
-      th.textContent = ACTION_LABELS[a] + (a === 'pause' ? ' (Escape always pauses)' : '');
+      // Steering rows say which way they turn with the current keyboard direction setting.
+      const turn = (cw) => (cw ? 'clockwise' : 'counter-clockwise');
+      th.textContent = a === 'right' ? `Steer right (turns ${turn(!settings.reverseKeys)})` : a === 'left' ? `Steer left (turns ${turn(settings.reverseKeys)})`
+        : ACTION_LABELS[a] + (a === 'pause' ? ' (Escape always pauses)' : '');
       tr.appendChild(th);
       for (const slot of [0, 1]) {
         const td = doc.createElement('td'), b = doc.createElement('button');
@@ -6710,7 +8757,7 @@ function startApp(data, win = window, soundPack = null) {
   function restoreControls() {
     if (suspendBusy) return;
     const d = controlDefaults();
-    Object.assign(settings, { controlPreset: d.controlPreset, keys: d.keys, mouseButtons: d.mouseButtons, wheel: d.wheel, reverseWheel: d.reverseWheel, pad: d.pad, autofire: d.autofire, reverseKeys: false, mouseMode: 'right-clockwise', sensitivity: 4 });
+    Object.assign(settings, { controlPreset: d.controlPreset, keys: d.keys, mouseButtons: d.mouseButtons, wheel: d.wheel, reverseWheel: d.reverseWheel, pad: d.pad, autofire: d.autofire, ...DIRECTION_DEFAULTS, sensitivity: 4 });
     settingsToForm();
     readOptions();
     controlsStatus.textContent = 'Default controls restored.';
@@ -6737,7 +8784,8 @@ function startApp(data, win = window, soundPack = null) {
     if (!focused) gamepad.clear();
     const h = r.held;
     input.setPad(focused && screen instanceof Game && !paused && overlay.hidden ? { left: h.left, right: h.right, fire: h.fire } : {});
-    for (const a of padRoute(r.pressed, { screen: screenKind(), paused, panel: !overlay.hidden, focused, reverseKeys: settings.reverseKeys })) {
+    // The level select moves the way the press points, whatever the gameplay steering direction (M6 review).
+    for (const a of padRoute(r.pressed, { screen: screenKind(), paused, panel: !overlay.hidden, focused, reverseKeys: false })) {
       if (a.action === 'resume-or-start') primary.click();
       else if (a.action === 'pause') pause('Gamepad pause pressed.', 'user');
       else if (a.action === 'start') pending.start = true;
@@ -6919,6 +8967,7 @@ function startApp(data, win = window, soundPack = null) {
     let r;
     try {
       r = await resumeFromSlot({ storage, lock: slotLockFn, data, dataHash: dataHash(), mode: m, presentedText: shown, tick,
+        watch: { watch: (game, stepIt) => display.track(game, stepIt), watchSteps: REDUX_HISTORY_STEPS },
         progress: (f) => { status.textContent = `Restoring the run… ${Math.floor(100 * f)}%`; } });
     } catch (e) { r = { state: 'invalid', problem: `It could not be restored (${String(e && e.message || e)}).` }; }
     setBusy(false);
@@ -6972,25 +9021,77 @@ function startApp(data, win = window, soundPack = null) {
     describe(); draw(); showSuspended();
   }
 
-  // ---- display (M3C): look, background, effects, reduced flashing, title branding --------------------
+  // ---- display (M3C, M6B): renderer, Redux appearance and backdrop, Classic background, motion,
+  // reduced flashing, decorative fallback, title branding --------------------------------------------
   // A display setting the player changes is remembered as chosen (settings.explicit); the others keep
-  // following the defaults.
+  // following the defaults. Choosing a Redux appearance or backdrop shows it (the renderer becomes
+  // Redux); the toggle key switches back to Classic, and "Original look" chooses Classic.
   function readDisplay() {
-    const lookBefore = settings.look, before = Object.fromEntries(VISUAL_KEYS.map((k) => [k, settings[k]]));
-    const int = (el, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(el.value)) || lo));
-    settings.look = lookSelect.value === 'redux' ? 'redux' : 'classic';
+    const before = Object.fromEntries(VISUAL_KEYS.map((k) => [k, settings[k]]));
+    settings.appearance = APPEARANCE_NAMES.includes(appearanceSelect.value) ? appearanceSelect.value : 'A';
+    settings.reduxBackground = REDUX_BACKGROUND_NAMES.includes(reduxBackgroundSelect.value) ? reduxBackgroundSelect.value : 'black';
+    if (settings.appearance !== before.appearance || settings.reduxBackground !== before.reduxBackground) settings.renderer = 'redux';
     settings.background = ['subtle', 'dynamic'].includes(backgroundSelect.value) ? backgroundSelect.value : 'black';
-    settings.glow = int(glowRange, 0, 100);
-    settings.thickness = int(thicknessRange, 50, 300);
-    settings.particles = int(particlesRange, 0, 100);
-    settings.trails = int(trailsRange, 0, 60);
+    settings.reduceMotion = reduceMotionSelect.value === 'on' ? 'on' : 'auto';
     settings.reduceFlashing = ['on', 'off', 'strict'].includes(reduceFlashSelect.value) ? reduceFlashSelect.value : 'auto';
+    settings.decorFallback = decorFallbackBox.checked ? 'auto' : 'off';
     settings.titleTreatment = ['rule', 'outline', 'segment'].includes(titleSelect.value) ? titleSelect.value : 'classic';
     for (const k of VISUAL_KEYS) if (settings[k] !== before[k] && !settings.explicit.includes(k)) settings.explicit.push(k);
+    applyDisplay();
+  }
+  // Settings to the display; the canvas size follows the renderer (Redux caps the backing store).
+  function applyDisplay() {
+    const was = display.renderer;
+    display.prefersReducedMotion = systemReducedMotion || settings.reduceMotion === 'on';
     display.configure(settings);
+    if (settings.decorFallback !== 'auto') display.lite = false;
+    else if (frameBudget.engaged) display.lite = true;
     if (brand.kind !== settings.titleTreatment) brand = new TitleBrand(settings.titleTreatment);
-    for (const el of [glowRange, thicknessRange, particlesRange, trailsRange]) el.disabled = settings.look !== 'redux';
-    if (lookBefore !== settings.look) resize();
+    showRendererState();
+    if (was !== display.renderer) resize();
+    drawPreview();
+  }
+  const toggleKeyName = () => (settings.keys.toggleRenderer.length ? settings.keys.toggleRenderer.map(keyLabel).join(' or ') : null);
+  const rendererName = () => (settings.renderer === 'redux' ? `Redux · ${appearanceName(settings.appearance)}` : 'Classic');
+  function showRendererState() {
+    const k = toggleKeyName();
+    rendererState.textContent = `Showing: ${rendererName()}. ` + (k ? `${k} switches between Classic and the Redux appearance at any time in play.` : 'No key is set for Toggle Classic / Redux (Controls).')
+      + (display.lite && display.reduxShown ? ' Redux decorations are lightened to keep the frame rate up.' : '');
+  }
+  // The toggle key (M6B): Classic <-> the chosen Redux appearance, at once, mid-step state untouched.
+  // A shell action: not recorded, not an input, no pause, no reset.
+  function toggleRenderer() {
+    settings.renderer = settings.renderer === 'redux' ? 'classic' : 'redux';
+    if (!settings.explicit.includes('renderer')) settings.explicit.push('renderer');
+    applyDisplay();
+    saveSettings();
+    draw();
+    showToast(rendererName());
+  }
+  // A short note over the corner of the playfield; it takes no input and never covers the field's centre.
+  function showToast(message) {
+    toast.textContent = message;
+    toast.hidden = false;
+    if (toastTimer) win.clearTimeout(toastTimer);
+    toastTimer = win.setTimeout(() => { toast.hidden = true; toastTimer = null; }, 1600);
+  }
+  // The settings preview: the selected Redux appearance, on the screen behind the window when there is
+  // one, else on a sample (level 8, a few seconds in, firing) that is only ever drawn here.
+  function drawPreview() {
+    if (!previewCanvas || overlay.hidden) return;
+    const r = previewCanvas.getBoundingClientRect(), dpr = Math.min(2, win.devicePixelRatio || 1);
+    if (r.width > 0) { const w = Math.round(r.width * dpr), h = Math.round(r.width * 0.75 * dpr); if (previewCanvas.width !== w || previewCanvas.height !== h) { previewCanvas.width = w; previewCanvas.height = h; } }
+    const pctx = previewCanvas.getContext('2d');
+    if (!pctx) return;
+    if (screen) { display.draw(pctx, screen, { as: 'redux', overlay: screen instanceof TitleSequence ? brand.lines : null, advanced: false }); return; }
+    if (!preview) {
+      const d = new ProductionDisplay({ createCanvas }), g = new Game(data, { seed: 108, startLevel: 8 });
+      for (let i = 0, play = 0; i < 400 && play < 36; i++) { d.track(g, () => g.step({ ...emptyInput(), fire: i % 3 !== 1, right: i % 40 < 12 })); if (g.phase === 'play') play++; }
+      preview = { display: d, game: g };
+    }
+    preview.display.prefersReducedMotion = display.prefersReducedMotion;
+    preview.display.configure({ ...settings, renderer: 'redux' });
+    preview.display.draw(pctx, preview.game, { advanced: false });
   }
 
   // Presets: the exact original presentation (chosen, so later default changes leave it alone), or
@@ -7026,7 +9127,7 @@ function startApp(data, win = window, soundPack = null) {
   function resize() {
     // Redux draws more per line, so it caps the backing store: at most 2x the CSS size and about
     // 8 million pixels. Classic keeps the full device resolution, as before.
-    const redux = settings.look === 'redux', r = canvas.getBoundingClientRect();
+    const redux = display.reduxShown, r = canvas.getBoundingClientRect();
     let dpr = win.devicePixelRatio || 1;
     if (redux) dpr = Math.min(dpr, 2, Math.sqrt(8.3e6 / Math.max(1, r.width * r.height)));
     const w = Math.max(320, Math.round(r.width * dpr)), h = Math.max(240, Math.round(r.height * dpr));
@@ -7072,6 +9173,7 @@ function startApp(data, win = window, soundPack = null) {
     closeConfirm();
     showSuspendButton();
     showOverlay(true);
+    drawPreview();
     primary.focus();
   }
 
@@ -7159,7 +9261,7 @@ function startApp(data, win = window, soundPack = null) {
   // One step of whichever screen is up. Inputs that only mean "a press happened" are consumed here.
   function stepScreen() {
     const stepped = screen, ticks = screen.stepTicks();
-    const result = stepOne();
+    const result = display.track(stepped, stepOne);
     if (stepped instanceof TitleSequence) brand.step(stepped.demo ? null : stepped);
     audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this
     audioClock += ticks / 60.15;
@@ -7234,7 +9336,12 @@ function startApp(data, win = window, soundPack = null) {
       }
       if (steps >= MAX_STEPS_PER_FRAME) acc = 0;
       if (steps) { draw(true); showInfo(); }
-    }
+      // Decorative fallback: the frame interval while a Redux appearance runs (never the game's speed).
+      if (display.reduxShown && settings.decorFallback === 'auto' && budgetLast !== null && frameBudget.feed(now - budgetLast)) {
+        display.lite = true; showRendererState(); showToast('Redux decorations lightened for speed');
+      }
+      budgetLast = now;
+    } else { budgetLast = null; frameBudget.reset(); }
     win.requestAnimationFrame(frame);
   }
 
@@ -7271,9 +9378,10 @@ function startApp(data, win = window, soundPack = null) {
     stepScreen();
     draw();
   });
-  for (const control of [modeSelect, sensSelect, reverseKeys, gameModeSelect, fuseScores, muted, loudSounds, audioMixing, soundSet, lookSelect, backgroundSelect, reduceFlashSelect, titleSelect,
+  for (const control of [modeSelect, sensSelect, reverseKeys, gameModeSelect, fuseScores, muted, loudSounds, audioMixing, soundSet, appearanceSelect, reduxBackgroundSelect, backgroundSelect, reduceMotionSelect, decorFallbackBox, reduceFlashSelect, titleSelect,
     progressionSelect, wheelBox, reverseWheelBox, autofireSelect, padEnabled, hudInfoBox, autoResumeBox, $('mouse-0'), $('mouse-1'), $('mouse-2'), $('pad-fire'), $('pad-zap'), $('pad-pause')]) control.addEventListener('change', () => { readOptions(); showProgress(); });
   padDeadZone.addEventListener('input', readOptions);
+  reverseKeys.addEventListener('change', () => { if (!capturing) showKeys(); });
   for (const b of [0, 1, 2]) for (const a of MOUSE_ACTIONS) { const o = doc.createElement('option'); o.value = a; o.textContent = a === 'none' ? 'Nothing' : ACTION_LABELS[a]; $('mouse-' + b).appendChild(o); }
   for (const a of PAD_ACTIONS) for (const [i, name] of Object.entries(PAD_BUTTON_NAMES)) { const o = doc.createElement('option'); o.value = i; o.textContent = name; $('pad-' + a).appendChild(o); }
   presetSelect.addEventListener('change', () => { applyControlPreset(presetSelect.value); controlsStatus.textContent = presetSelect.value === 'custom' ? 'Change keys below.' : 'Keys and mouse buttons set to the ' + presetSelect.value + ' preset.'; });
@@ -7290,8 +9398,7 @@ function startApp(data, win = window, soundPack = null) {
   $('confirm-yes').addEventListener('click', () => { if (suspendBusy) return; const a = confirmAction; closeConfirm(); if (a) a(); });
   $('confirm-no').addEventListener('click', () => { closeConfirm(); status.textContent = 'Cancelled: nothing was changed.'; });
   for (const control of [masterVolume, sfxVolume]) control.addEventListener('input', readOptions);
-  for (const control of [glowRange, thicknessRange, particlesRange, trailsRange]) control.addEventListener('input', () => { readOptions(); draw(); });
-  if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener('change', (e) => { display.prefersReducedMotion = e.matches; draw(); });
+  if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener('change', (e) => { systemReducedMotion = e.matches; applyDisplay(); draw(); });
   for (const id of SOUND_IDS) {
     if (UNREACHED.includes(id)) continue;
     const o = doc.createElement('option');
@@ -7336,7 +9443,7 @@ function startApp(data, win = window, soundPack = null) {
     const inField = !!(e.target && /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox');
     const bound = actionForKey(settings.keys, e.code);
     const r = keyRoute({ code: e.code, key: e.key, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, inField },
-      { capturing: !!capturing, resumePending: !!resumeTimer, screen: screenKind(), active, bound, reverseKeys: settings.reverseKeys });
+      { capturing: !!capturing, resumePending: !!resumeTimer, screen: screenKind(), active, bound, reverseKeys: false });
     if (suspendBusy && r.route !== 'browser') { e.preventDefault(); return; }   // modal while checking or restoring
     if (r.prevent) e.preventDefault();
     if (r.route === 'browser' || r.route === 'ignore') return;
@@ -7344,6 +9451,7 @@ function startApp(data, win = window, soundPack = null) {
     if (r.route === 'stay-paused') { win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; text.textContent = 'Staying paused. Select Resume to continue.'; return; }
     if (r.route === 'volume') { volumeKey(r.dir); return; }
     if (r.route === 'pause') { pause(e.code === 'Escape' ? 'Escape pressed.' : keyLabel(e.code) + ' pressed.', 'user'); return; }
+    if (r.route === 'toggle-renderer') { toggleRenderer(); return; }
     unlockAudio();
     if (r.route === 'game') { if (!e.repeat) input.keyDown(e.code); }
     else if (r.route === 'type') pending.keys.push(e.key);
@@ -7381,7 +9489,7 @@ function startApp(data, win = window, soundPack = null) {
     gamepad,
     get audioClock() { return audioClock; },
     get brand() { return brand; },
-    records, settings, review, input, pause, audio, display, storageProblems: storage.problems,
+    records, settings, review, input, pause, audio, display, storageProblems: storage.problems, toggleRenderer, frameBudget,
   };
 
   settingsToForm();

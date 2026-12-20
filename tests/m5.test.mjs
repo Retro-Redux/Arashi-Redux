@@ -39,12 +39,13 @@ test('M5: the pages make no network requests of their own and carry their notice
   }
 });
 
-test('M5: the candidate identity in docs/M5_RELEASE_READINESS.md is the build in dist/', () => {
-  const doc = read('docs/M5_RELEASE_READINESS.md');
-  for (const name of ['dist/index.html', 'dist/visual-lab.html']) {
-    const m = doc.match(new RegExp('`' + name.replace('.', '\\.') + '`[^\\n]*?`([0-9a-f]{64})`'));
-    assert.ok(m, name + ' has a recorded SHA-256');
-    assert.equal(m[1], sha256(read(name)), name + ': the recorded SHA-256 is the file in dist/ (update the document when the build changes)');
+// Since M6B the game page is the M6B candidate: its identity is recorded in docs/M6B_PRODUCTION_REDUX.md
+// (the M5 document keeps the M5 record, and its visual-lab identity, which M6B does not change).
+test('M5/M6B: the candidate identities recorded in the documents are the builds in dist/', () => {
+  for (const [docName, name] of [['docs/M6B_PRODUCTION_REDUX.md', 'dist/index.html'], ['docs/M5_RELEASE_READINESS.md', 'dist/visual-lab.html'], ['docs/M6B_PRODUCTION_REDUX.md', 'dist/visual-lab.html']]) {
+    const m = read(docName).match(new RegExp('`' + name.replace('.', '\\.') + '`[^\\n]*?`([0-9a-f]{64})`'));
+    assert.ok(m, docName + ': ' + name + ' has a recorded SHA-256');
+    assert.equal(m[1], sha256(read(name)), docName + ': ' + name + ': the recorded SHA-256 is the file in dist/ (update the document when the build changes)');
   }
-  assert.ok(read('dist/index.html').includes('M5 candidate build'), 'the page says it is the M5 candidate, not a release');
+  assert.ok(read('dist/index.html').includes('M6B candidate build · not a release'), 'the page says it is the M6B candidate, not a release');
 });

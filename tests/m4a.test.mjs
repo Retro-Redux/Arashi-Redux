@@ -24,7 +24,7 @@ test('the original preset is the shipped KEYS 128: Z right, Shift left, comma fi
 
 test('bindings: presets, one action per key, reserved keys refused, clearing, stranded actions', () => {
   const modern = presetBindings('modern');
-  assert.deepEqual(modern.keys, { right: ['ArrowRight', 'KeyD'], left: ['ArrowLeft', 'KeyA'], fire: ['Space'], zap: ['KeyE'], pause: ['KeyP'] });
+  assert.deepEqual(modern.keys, { right: ['ArrowRight', 'KeyD'], left: ['ArrowLeft', 'KeyA'], fire: ['Space'], zap: ['KeyE'], pause: ['KeyP'], toggleRenderer: ['KeyR'] });
   assert.deepEqual(modern.mouse, { 0: 'fire', 1: 'pause', 2: 'zap' });
   assert.ok(validKeys(modern.keys) && validKeys(presetBindings('original').keys));
   let r = assignKey(modern.keys, 'fire', 'KeyE');

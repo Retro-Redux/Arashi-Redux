@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { render as frozenRender } from './fixtures/classic-canvas-m3b.mjs';
 import { render } from '../src/render/canvas.mjs';
+import { ProductionDisplay } from '../src/render/production.mjs';
 import { Display } from '../src/render/display.mjs';
 import { ReduxRenderer } from '../src/render/redux.mjs';
 import { FlashLimiter, largestJump } from '../src/render/flash.mjs';
@@ -152,17 +153,19 @@ test('hazards stay drawn and visible in every flash mode: same lines, and colour
 });
 
 test('the Original look preset draws exactly the M3B picture, title included; the approved defaults differ only by choice', () => {
-  const original = new Display();
-  original.configure({ ...visualDefaults(), ...ORIGINAL_PRESET, reduceFlashing: 'off' });
-  for (const name of ['level-8', 'title-logo', 'title-lightning', 'level-select']) {
-    const a = recordingContext(), b = recordingContext(), screen = SCENES[name].make(data), brand = new TitleBrand(ORIGINAL_PRESET.titleTreatment);
-    for (let i = 0; i < 20; i++) { stepScene(screen); brand.step(screen instanceof TitleSequence && !screen.demo ? screen : null); }
-    original.draw(a, screen, { overlay: brand.lines });
-    frozenRender(b, screen);
-    assert.deepEqual(a.log, b.log, name);
+  // M6B: the game's display (ProductionDisplay) with the Original look is the same exact picture.
+  for (const original of [new Display(), new ProductionDisplay()]) {
+    original.configure({ ...visualDefaults(), ...ORIGINAL_PRESET, reduceFlashing: 'off' });
+    for (const name of ['level-8', 'title-logo', 'title-lightning', 'level-select']) {
+      const a = recordingContext(), b = recordingContext(), screen = SCENES[name].make(data), brand = new TitleBrand(ORIGINAL_PRESET.titleTreatment);
+      for (let i = 0; i < 20; i++) { stepScene(screen); brand.step(screen instanceof TitleSequence && !screen.demo ? screen : null); }
+      original.draw(a, screen, { overlay: brand.lines });
+      frozenRender(b, screen);
+      assert.deepEqual(a.log, b.log, original.constructor.name + ' ' + name);
+    }
   }
-  assert.deepEqual(visualDefaults(), { look: 'classic', background: 'dynamic', glow: 40, thickness: 125, particles: 40, trails: 0, reduceFlashing: 'auto', titleTreatment: 'outline' });
-  const d = new Display();
+  assert.deepEqual(visualDefaults(), { renderer: 'classic', appearance: 'A', reduxBackground: 'black', background: 'dynamic', reduceMotion: 'auto', reduceFlashing: 'auto', decorFallback: 'auto', titleTreatment: 'outline' });
+  const d = new ProductionDisplay();
   d.configure(visualDefaults());
   const t = SCENES['title-logo'].make(data), brand = new TitleBrand(visualDefaults().titleTreatment);
   for (let i = 0; i < 18; i++) { t.step(); brand.step(t); }

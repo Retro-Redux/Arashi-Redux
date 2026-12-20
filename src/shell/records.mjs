@@ -4,12 +4,20 @@
 import { presetBindings, validKeys, validMouse, validPad, DEFAULT_PAD, PRESETS } from '../app/bindings.mjs';
 
 export const RECORDS_VERSION = 1;
-export const SETTINGS_VERSION = 6;
+export const SETTINGS_VERSION = 7;
 export const AUTOFIRE_NAMES = ['off', 'toggle', 'always'];
 export const PROGRESSION_NAMES = ['saved', 'session'];
 export const AUDIO_MIXING = ['classic', 'layered'];
 export const SOUND_SET_NAMES = ['original', 'authored'];
-export const LOOK_NAMES = ['classic', 'redux'];
+export const LOOK_NAMES = ['classic', 'redux'];          // settings v4 to v6 only (M3C look)
+// M6B: the renderer in use (R switches), the Redux appearance it switches to, and that appearance's
+// backdrop. The appearance keys are the M6 study's A, B and C; their values are locked in
+// src/render/production.mjs.
+export const RENDERER_NAMES = ['classic', 'redux'];
+export const APPEARANCE_NAMES = ['A', 'B', 'C'];
+export const REDUX_BACKGROUND_NAMES = ['black', 'stars', 'nebula', 'aurora'];
+export const REDUCE_MOTION_NAMES = ['auto', 'on'];
+export const DECOR_FALLBACK_NAMES = ['auto', 'off'];
 export const BACKGROUND_NAMES = ['black', 'subtle', 'dynamic'];
 export const REDUCE_FLASHING_NAMES = ['auto', 'off', 'on', 'strict'];
 export const TITLE_NAMES = ['classic', 'rule', 'outline', 'segment'];
@@ -27,7 +35,10 @@ export function defaultRecords(data) {
 
 export function defaultSettings() {
   return {
-    version: SETTINGS_VERSION, mouseMode: 'right-clockwise', sensitivity: 4, reverseKeys: false, restart: 0, showFuseScores: true,
+    // Steering (M6B, the reversed-control correction of the M6 review, cba7b82): arrow keys, gamepad and
+    // horizontal mouse move the ship the way they point along the bottom of the field, where it starts.
+    // The original rotary convention ("right" = clockwise) stays one choice away.
+    version: SETTINGS_VERSION, ...DIRECTION_DEFAULTS, sensitivity: 4, restart: 0, showFuseScores: true,
     // Sound (M3B). Sound on and loud sounds on, as DFLT 128 of the shipped game (soundOff 0, noLoudSounds 0).
     masterVolume: 70, sfxVolume: 100, muted: false, loudSounds: true, audioMixing: 'classic', soundSet: 'original',
     // Display (M3C, owner approval 2026-12-15): the Classic renderer, the Dynamic background and title
@@ -39,6 +50,11 @@ export function defaultSettings() {
     ...controlDefaults(),
   };
 }
+
+// The corrected steering pair. reverseKeys true: the "right" key and the gamepad's right turn
+// counter-clockwise, which is rightward along the bottom; left-clockwise: moving the mouse right does
+// the same.
+export const DIRECTION_DEFAULTS = Object.freeze({ mouseMode: 'left-clockwise', reverseKeys: true });
 
 export function controlDefaults() {
   const b = presetBindings('modern');
@@ -79,16 +95,23 @@ export function checkRecords(raw, data) {
 
 // Settings version 1 (M2A input options) had only the three control choices; version 2 (M3A) added
 // the mode and Show Fuseball Scores; version 3 (M3B) sound; version 4 (the M3C review candidate) the
-// display settings; version 5 (M3C final) records which display settings were chosen.
-export const VISUAL_KEYS = ['look', 'background', 'glow', 'thickness', 'particles', 'trails', 'reduceFlashing', 'titleTreatment'];
+// display settings; version 5 (M3C final) records which display settings were chosen; version 6 (M4A)
+// controls. Version 7 (M6B) replaces the M3C look and its effect sliders (glow, lines, particles,
+// trails) with the renderer, the Redux appearance and its backdrop, adds Reduce motion and the
+// decorative-effects fallback, the renderer toggle key, and the corrected steering defaults.
+export const VISUAL_KEYS = ['renderer', 'appearance', 'reduxBackground', 'background', 'reduceMotion', 'reduceFlashing', 'decorFallback', 'titleTreatment'];
+// Classic stays the first-launch renderer (owner decision); Spectral (A) is the appearance R switches to
+// until another is chosen; Black is the study's starting backdrop.
 export function visualDefaults() {
-  return { look: 'classic', background: 'dynamic', glow: 40, thickness: 125, particles: 40, trails: 0, reduceFlashing: 'auto', titleTreatment: 'outline' };
+  return { renderer: 'classic', appearance: 'A', reduxBackground: 'black', background: 'dynamic', reduceMotion: 'auto', reduceFlashing: 'auto', decorFallback: 'auto', titleTreatment: 'outline' };
 }
+// Settings v5 and v6 display keys (M3C).
+export const V6_VISUAL_KEYS = ['look', 'background', 'glow', 'thickness', 'particles', 'trails', 'reduceFlashing', 'titleTreatment'];
 // What the M3C review candidate (settings v4) used as defaults. It saved every value, so a v4 value is
 // taken as the player's choice only when it differs from these; equal values get today's defaults.
 export const V4_VISUAL_DEFAULTS = { look: 'classic', background: 'black', glow: 50, thickness: 150, particles: 40, trails: 0, reduceFlashing: 'auto', titleTreatment: 'classic' };
 // The exact original presentation, for purists: Classic renderer, black background, original title.
-export const ORIGINAL_PRESET = { look: 'classic', background: 'black', titleTreatment: 'classic' };
+export const ORIGINAL_PRESET = { renderer: 'classic', background: 'black', titleTreatment: 'classic' };
 
 function audioDefaults(def) {
   return { masterVolume: def.masterVolume, sfxVolume: def.sfxVolume, muted: def.muted, loudSounds: def.loudSounds, audioMixing: def.audioMixing, soundSet: def.soundSet };
@@ -102,10 +125,30 @@ export function checkSettings(raw) {
   if (raw.version === undefined || raw.version === 1) { migrated = true; src.restart = 0; src.showFuseScores = true; }
   if (raw.version === undefined || raw.version === 1 || raw.version === 2) { migrated = true; Object.assign(src, audioDefaults(def)); }
   if (raw.version === undefined || raw.version === 1 || raw.version === 2 || raw.version === 3) { migrated = true; Object.assign(src, visualDefaults(), { explicit: [] }); }
-  else if (raw.version === 4) { migrated = true; src.explicit = VISUAL_KEYS.filter((k) => raw[k] !== undefined && raw[k] !== V4_VISUAL_DEFAULTS[k]); }
+  else if (raw.version === 4) { migrated = true; src.explicit = V6_VISUAL_KEYS.filter((k) => raw[k] !== undefined && raw[k] !== V4_VISUAL_DEFAULTS[k]); }
   // Up to version 5, "Reverse keys and wheel" was one box: it now sets both reversals.
   if (raw.version === undefined || (raw.version >= 1 && raw.version <= 5)) { migrated = true; Object.assign(src, controlDefaults(), { reverseWheel: !!raw.reverseKeys }); }
-  else if (raw.version !== SETTINGS_VERSION) { problems.push('settings: unknown version'); return { settings: def, problems, migrated: false }; }
+  else if (raw.version === 6) {
+    // Version 6 keys have no renderer toggle: it gets R unless R already does something else.
+    migrated = true;
+    if (src.keys && typeof src.keys === 'object' && !Array.isArray(src.keys) && src.keys.toggleRenderer === undefined) {
+      const taken = Object.values(src.keys).some((l) => Array.isArray(l) && l.includes('KeyR'));
+      src.keys = { ...src.keys, toggleRenderer: taken ? [] : ['KeyR'] };
+    }
+  } else if (raw.version !== SETTINGS_VERSION) { problems.push('settings: unknown version'); return { settings: def, problems, migrated: false }; }
+  if (raw.version !== SETTINGS_VERSION) {
+    // Before version 7 the defaults were the original rotary pair. Earlier records did not track which
+    // steering choices were deliberate, so the old default is corrected once (as the M6 review did):
+    // the mouse's "right turns clockwise" becomes "left turns clockwise" and the keys and gamepad
+    // follow the screen. Directional and vertical mouse modes, sensitivity, bindings and the wheel stay.
+    if (src.mouseMode === undefined || src.mouseMode === 'right-clockwise') src.mouseMode = DIRECTION_DEFAULTS.mouseMode;
+    src.reverseKeys = DIRECTION_DEFAULTS.reverseKeys;
+    // The M3C display: a chosen Redux look carries over as the Redux renderer (in the first appearance);
+    // the effect sliders belonged to that renderer alone and are gone; the rest keeps its meaning.
+    const old = Array.isArray(src.explicit) ? src.explicit : [];
+    src.explicit = old.filter((k) => ['background', 'reduceFlashing', 'titleTreatment'].includes(k));
+    if (old.includes('look')) { src.renderer = src.look === 'redux' ? 'redux' : 'classic'; src.explicit.push('renderer'); }
+  }
   const out = { ...def };
   if (MOUSE_MODE_NAMES.includes(src.mouseMode)) out.mouseMode = src.mouseMode; else if (src.mouseMode !== undefined) problems.push('settings.mouseMode');
   if ([2, 3, 4, 7].includes(src.sensitivity)) out.sensitivity = src.sensitivity; else if (src.sensitivity !== undefined) problems.push('settings.sensitivity');
@@ -131,8 +174,9 @@ export function checkSettings(raw) {
   if (src.explicit !== undefined && !Array.isArray(src.explicit)) problems.push('settings.explicit');
   out.explicit = [];
   const valid = {
-    look: (v) => LOOK_NAMES.includes(v), background: (v) => BACKGROUND_NAMES.includes(v), reduceFlashing: (v) => REDUCE_FLASHING_NAMES.includes(v),
-    titleTreatment: (v) => TITLE_NAMES.includes(v), glow: (v) => isInt(v, 0, 100), thickness: (v) => isInt(v, 50, 300), particles: (v) => isInt(v, 0, 100), trails: (v) => isInt(v, 0, 60),
+    renderer: (v) => RENDERER_NAMES.includes(v), appearance: (v) => APPEARANCE_NAMES.includes(v), reduxBackground: (v) => REDUX_BACKGROUND_NAMES.includes(v),
+    background: (v) => BACKGROUND_NAMES.includes(v), reduceMotion: (v) => REDUCE_MOTION_NAMES.includes(v), reduceFlashing: (v) => REDUCE_FLASHING_NAMES.includes(v),
+    decorFallback: (v) => DECOR_FALLBACK_NAMES.includes(v), titleTreatment: (v) => TITLE_NAMES.includes(v),
   };
   for (const k of explicit) {
     if (valid[k](src[k])) { out[k] = src[k]; out.explicit.push(k); } else problems.push('settings.' + k);

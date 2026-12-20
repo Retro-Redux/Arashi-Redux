@@ -211,15 +211,16 @@ test('M6A: lab settings and views', () => {
   assert.equal(s.flash, 'off');
 });
 
-test('M6A: the game and the M3C lab do not contain the prototype; the M6A lab does', () => {
+test('M6A: the M3C lab does not contain the prototype; the M6A lab does; the game (since M6B) has only the approved renderer', () => {
   const game = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
   const lab = readFileSync(new URL('../dist/visual-lab.html', import.meta.url), 'utf8');
   const m6a = readFileSync(new URL('../dist/m6a-lab.html', import.meta.url), 'utf8');
   for (const name of ['VectorFieldRenderer', 'FxObserver', 'M6A_SEQUENCES']) {
-    assert.ok(!game.includes(name), 'game: no ' + name);
     assert.ok(!lab.includes(name), 'M3C lab: no ' + name);
     assert.ok(m6a.includes(name), 'M6A lab: ' + name);
   }
-  // Production settings are untouched: the looks the game offers are still Classic and Redux.
-  assert.ok(game.includes("const LOOKS = ['classic', 'redux'];"));
+  // M6B integrates the M6 study renderer (built on the M6A vector field), with its settings locked
+  // (src/render/production.mjs). The labs' replay sequences and development controls stay out.
+  assert.ok(game.includes('class ReduxStudyRenderer extends VectorFieldRenderer'));
+  for (const name of ['M6A_SEQUENCES', 'STUDY_SECTIONS', 'parseStudyPack', 'ReduxStudySession', 'ReduxCandidateDisplay', 'startM6aLab']) assert.ok(!game.includes(name), 'game: no ' + name);
 });

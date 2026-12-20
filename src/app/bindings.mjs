@@ -9,9 +9,13 @@
 // them can be bound. Ctrl, Alt / Option and Cmd are left to the browser's shortcuts (M4A reliability
 // pass): a key pressed with one of them never reaches the game, so they cannot be bound either. Shift
 // can (the original keyboard turns counter-clockwise with it).
+//
+// toggleRenderer (M6B) is a shell action, not a game control: it switches the picture between Classic
+// and the chosen Redux appearance and never reaches the game's input, so it cannot change a run. It has
+// no mouse or gamepad button.
 
-export const ACTIONS = ['right', 'left', 'fire', 'zap', 'pause'];
-export const ACTION_LABELS = { right: 'Turn clockwise ("right")', left: 'Turn counter-clockwise ("left")', fire: 'Fire', zap: 'Superzapper', pause: 'Pause' };
+export const ACTIONS = ['right', 'left', 'fire', 'zap', 'pause', 'toggleRenderer'];
+export const ACTION_LABELS = { right: 'Turn clockwise ("right")', left: 'Turn counter-clockwise ("left")', fire: 'Fire', zap: 'Superzapper', pause: 'Pause', toggleRenderer: 'Toggle Classic / Redux' };
 export const SLOTS = 2;                                      // keys per action
 export const MOUSE_ACTIONS = ['fire', 'zap', 'pause', 'none'];
 export const PAD_ACTIONS = ['fire', 'zap', 'pause'];
@@ -23,13 +27,13 @@ export const RESERVED_KEYS = ['Escape', 'Tab', 'Minus', 'Equal', 'NumpadSubtract
 export const PRESETS = {
   // The browser defaults since M1 (README "proposed initial controls").
   modern: {
-    keys: { right: ['ArrowRight', 'KeyD'], left: ['ArrowLeft', 'KeyA'], fire: ['Space'], zap: ['KeyE'], pause: ['KeyP'] },
+    keys: { right: ['ArrowRight', 'KeyD'], left: ['ArrowLeft', 'KeyA'], fire: ['Space'], zap: ['KeyE'], pause: ['KeyP'], toggleRenderer: ['KeyR'] },
     mouse: { 0: 'fire', 1: 'pause', 2: 'zap' },
   },
   // The shipped game's keys (KEYS 128). The original had no mouse zap; the right button is kept as
   // zap here only because browsers have one; the original pause key was P.
   original: {
-    keys: { right: ['KeyZ'], left: ['ShiftLeft', 'ShiftRight'], fire: ['Comma'], zap: ['Space'], pause: ['KeyP'] },
+    keys: { right: ['KeyZ'], left: ['ShiftLeft', 'ShiftRight'], fire: ['Comma'], zap: ['Space'], pause: ['KeyP'], toggleRenderer: ['KeyR'] },
     mouse: { 0: 'fire', 1: 'pause', 2: 'zap' },
   },
 };
@@ -73,9 +77,10 @@ export function clearKey(keys, action, slot) {
 }
 
 // Actions left without any way to perform them (no key, and no mouse or pad button): reported so the
-// settings can warn. Pause always has Escape, so it is never stranded.
+// settings can warn. Pause always has Escape, so it is never stranded; the renderer toggle is optional
+// (the Display settings choose the look too).
 export function unboundActions(keys, mouse, pad = null) {
-  return ACTIONS.filter((a) => a !== 'pause' && !keys[a].length && !Object.values(mouse).includes(a) && !(pad && pad.enabled && (a === 'left' || a === 'right' || pad.buttons[a] !== undefined)));
+  return ACTIONS.filter((a) => a !== 'pause' && a !== 'toggleRenderer' && !keys[a].length && !Object.values(mouse).includes(a) && !(pad && pad.enabled && (a === 'left' || a === 'right' || pad.buttons[a] !== undefined)));
 }
 
 export function validKeys(keys) {

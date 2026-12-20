@@ -5,10 +5,10 @@
 import { checkRecords, checkSettings } from '../shell/records.mjs';
 import { checkProgress } from '../shell/progress.mjs';
 
-export const SETTINGS_KEY = 'arashi-redux.settings.v6';
+export const SETTINGS_KEY = 'arashi-redux.settings.v7';
 // Older keys, newest first. They are read once when there is no current record and left in place,
 // so an older build on the same site (the preview) still finds its own settings.
-export const PREVIOUS_SETTINGS_KEYS = ['arashi-redux.settings.v5', 'arashi-redux.settings.v4', 'arashi-redux.settings.v3', 'arashi-redux.settings.v2'];
+export const PREVIOUS_SETTINGS_KEYS = ['arashi-redux.settings.v6', 'arashi-redux.settings.v5', 'arashi-redux.settings.v4', 'arashi-redux.settings.v3', 'arashi-redux.settings.v2'];
 export const LEGACY_SETTINGS_KEY = 'arashi-redux.controls.v1';
 export const RECORDS_KEY = 'arashi-redux.records.v1';
 // Arcade progress and statistics (M4A): a key of their own, so older builds sharing the score tables

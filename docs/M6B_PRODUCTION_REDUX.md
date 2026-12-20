@@ -1,0 +1,127 @@
+# M6B — production Redux integration
+
+Owner: Nate. PMO: ChatGPT. Implementation candidate for PMO review and owner acceptance; **not merged, not deployed**. The public preview (`preview` branch, PMO-managed) is unchanged.
+
+## Identity
+
+| Item | Value |
+|---|---|
+| Branch | `feature/m6b-redux-integration`, from `maintenance/retro-redux-org-rename` `bea9240213a6befba1784f3dce246b80414d7fac` (which sits on draft PR #24 `2b8b74d` → #23 `4f4515b` → #21 `e537c0a`; all reviewed commits kept, no rebase, no squash) |
+| Candidate commit | the head of the draft PR; the exact SHA is in the PR description. A document cannot name the commit that contains it. |
+| `dist/index.html` (the game) | 800,583 bytes, SHA-256 `e40e34d5dc7249380061d996fdb1d71f6354bf844b80580210120a1425290aeb` |
+| `dist/visual-lab.html` (M3C lab) | unchanged since bea9240: SHA-256 `4a8ef74bef5b535d76326474ede3ea484215a99c2c54299ae8fe4b5881bb9291` |
+| `dist/redux-study.html` (M6 replay study, development controls) | unchanged since bea9240 (git blob `dde98ea8`) |
+| `dist/m6a-lab.html` | unchanged since bea9240 (git blob `f8f8d0e1`) |
+| `dist/redux-candidate.html` (M6 playable review) | archived as built at bea9240, SHA-256 `d444bc746349c41491d193c8c7e091ccc145aa0f303ede23970806d2d3aa4b0a` |
+| `dist/m1-index.html` | archived as built at 8be016b, unchanged |
+
+## What the game does now
+
+- **Classic** stays the first-launch renderer, drawn by exactly the same code and calls as M5 (tested frame by frame against the existing Display and the frozen M3B renderer).
+- **Three Redux appearances**, the owner-approved Intense configurations: **A Spectral**, **B Glass**, **C Rails**. They are drawn by the M6 study renderer (`src/render/fx/redux-study.mjs`, unchanged) through a new production display, `src/render/production.mjs`. No variant D, no Atmospheric Horizon.
+- **Toggle Classic / Redux** (Controls, rebindable, **R** by default) switches at once between Classic and the selected appearance: in play, in a fly-through, on the star tunnel, between levels, on the title, demo and level select. It is a shell action: never a game input, never recorded, no pause, no reset. A small note ("Redux · Spectral", "Classic") shows for 1.6 s in the top-right corner of the playfield, over no gameplay, and is announced politely to screen readers. Not on the name entry (R is a letter there), not while a key is being captured, never with Ctrl/Alt/Cmd (browser shortcuts first, as before). Holding R switches once.
+- **One settings window**, the existing one: the start dialog (main menu) and the pause menu (Escape) are the same panel. Its Display section now has: Redux appearance; Redux background (Black, Deep-space starfield, Nebula clouds, Ion aurora); a compact live preview; Classic background; Reduce motion (Auto / On, new: it was system-only); Reduce flashing (unchanged); "Lighten Redux decorations if the frame rate drops"; Title; Original look; **Restore display defaults** (display settings only). Choosing an appearance or backdrop shows Redux; R or Original look returns to Classic. The line at the top says what is shown and which key switches. There is no separate Classic/Redux switch, and no developer effect controls: the M3C glow/lines/particles/trails sliders are gone with the M3C Redux look (the study page keeps every development control).
+- **Remembered across sessions:** the renderer in use, the appearance, the backdrop (settings v7, `arashi-redux.settings.v7`).
+
+## The locked appearances
+
+`REDUX_PRESETS` in `src/render/production.mjs` writes the values out (not imported), so later study experiments cannot move the game. All three use the same values; A, B and C differ by material (`src/render/fx/redux-materials.mjs`). These are the study's starting values at the approved head (2b8b74d, unchanged through bea9240), which are the Intense button's values:
+
+| Group | Values |
+|---|---|
+| Intensity | effect intensity 95, line weight 125, surface strength 135, tight halo 50 |
+| Surfaces | spectral palette, gameplay-reactive, activity 70; all nine switches on (reactive lane lighting, shaded interiors, secondary geometry, decorative motion, depth-tapered lines, near-rim danger markers, animated enemy interiors, contact edge highlight, evolving field colours) |
+| Enemies | new Redux chassis (redesigned silhouettes), class accents 70 |
+| Gameplay effects | swept-wing ship, plasma dart, shaded needle spikes, lane-cascade superzapper, fragment-burst ship destruction, matched-material title and menus |
+| Fire, debris, trail | tapered streak, fine vector spray (particle destruction: screen-space, speed/life/size/spin 100), subtle trail (4 steps, 5.5 % peak: the reduced lateral trail) |
+| Backdrop | player's choice (default Black); strength 45, motion 35, star density 65 |
+| Transitions | spectral streaks, travel streak 65 (the same material through fly-in, fly-through and fly-out) |
+| HUD | minimal vector, readable; score feedback off |
+
+`tests/m6b.test.mjs` fails if either side changes: the locked values, or the study's defaults.
+
+## Presentation consistency
+
+- The production display **watches every game step whichever renderer is shown**: the run, title demos, and the last 64 steps of a resumed run's rebuild. Switching therefore finds the trail, debris, fly-through field and star tunnel already in place. A Redux appearance never asks the Classic renderer to draw (tested: title, demo, level select, every game phase, game over, all three appearances).
+- **Resumed runs**: the M6 review's known limitation (a resumed run's first paused frame showed the original silhouettes) is gone. The rebuild watches its last 64 steps (`rebuilder(..., { watch })`, `resumeFromSlot(..., watch)`); a resumed run's first frame is drawn exactly as the uninterrupted run's (tested; without the watched steps it differs). The rebuild's own check (state hash) is unchanged and still decides.
+- Hazard readability is the approved study's: luminance-bounded actor ink with dark keylines, real spike tips, no full-screen flashes or expanding rings, backdrop texture capped at 105 per channel and dimmed at the centre (study tests). The confirmation note sits in the corner, outside the field.
+
+## Decorative-effects fallback
+
+When a Redux appearance has averaged over about 24 ms a frame (under ~42 frames a second) for 120 frames in a row, the halo strokes, backdrop animation (the backdrop stays, still) and ship trail are dropped for the rest of the page, once (no flicker back and forth). The settings line says so, and a note shows once. The game's speed never depends on drawing: the fixed-step loop and its rules are unchanged. The checkbox turns the fallback off. A stall (another tab, a breakpoint) does not count.
+
+## Settings v7 and migration
+
+| From | What happens |
+|---|---|
+| v1–v5 | as before (sound, display, controls defaults), then the v7 steps below |
+| v6 (M4A–M5) | the toggle gets R, unless R already does something (then it stays unbound: never taken). Steering correction (below). A chosen M3C Redux look becomes the Redux renderer (appearance Spectral); the M3C glow/lines/particles/trails are retired. Classic background, reduced flashing and title choices are kept as chosen. |
+| unreadable v7 | set aside as `.corrupt`, the newest older record is used (unchanged rule) |
+
+Older keys are read once and left in place, so an older build on the same site keeps its own record (as since M3B).
+
+**Steering (the reversed-control correction, cba7b82).** New defaults: keyboard and gamepad "right moves right at the bottom" (`reverseKeys` true) and rotary mouse "left turns clockwise". Earlier records did not track deliberate steering choices, so the old default is corrected once (as the M6 review did); directional and vertical mouse modes, sensitivity, bindings and the wheel are kept. The level select always moves the way the press points. The original rotary pair is one choice away. See docs/INPUT_DIRECTION.md.
+
+## Verification
+
+### Automated (this machine: macOS 12.7, Node 20.20.2)
+
+| Check | Result |
+|---|---|
+| `node --test tests/` with `ARASHI_UPSTREAM` (pinned upstream 9478ac6) | __NODE__ |
+| `node tools/build.mjs --check` | every page matches its sources; both archived pages match their hashes |
+| New `tests/m6b.test.mjs` (11 tests) | locked presets; state identity (snapshot, display list, sounds, events) with live switches every 7 steps through 2,600 steps, deaths and level changes; title demos; no Classic fallback in any screen or phase; switching mid-fly-through; Classic draw parity with the existing Display; resumed-run presentation; toggle routing and rebinding; corrected steering moves the projected ship; fallback rules |
+| Browser smoke, Google Chrome (Playwright) | __CHROME__ |
+| Browser smoke, Firefox (Playwright) | __FIREFOX__ |
+| Browser smoke, WebKit 17.4 (Playwright 1.45.3, the last build for macOS 12) | __WEBKIT__ |
+| Real Safari (safaridriver) | __SAFARI__ |
+| Reproducibility | __REPRO__ |
+
+The browser smoke adds an M6B section: first launch is Classic, the main-menu preview draws, R in play (immediate, run keeps going, nothing recorded, never held as a game key, stored), the note goes by itself, R ignored while paused, appearance and backdrop chosen in the pause menu with its preview, switching both ways during a fly-through with the travel layers present, Redux carried into the next level, R typed on the name entry stays a letter, rebinding conflicts (R taken by Fire leaves the toggle unbound and says so; the toggle rebinds to T and T works), persistence across a reload, Restore default controls, and Restore display defaults leaving sound, controls and mode alone.
+
+### Evidence (docs/evidence/m6b)
+
+Made by `NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs stills|motion|settings docs/evidence/m6b`. The tool pauses the real page and steps its real game through the production display, one step per frame, seed 12345 with a scripted pilot, so Classic and A/B/C pictures of a moment are the same game state.
+
+- `m6b-sheet.png`: play, fly-through, star tunnel, arrival, ship lost, title, demo, level select, game over — Classic (before) beside Spectral, Glass and Rails (after). Each picture is also kept as `<moment>-<classic|A|B|C>.png`.
+- `m6b-A-spectral.mp4`, `m6b-B-glass.mp4`, `m6b-C-rails.mp4`, `m6b-classic-classic.mp4`: 20 s of level 1 to the fly-through, star tunnel and level 2 arrival, at the game's 20.05 drawings a second.
+- `m6b-compare-2x2.mp4`: the same 20 s, the four renderers frame-synchronous.
+- `m6b-live-switch.mp4`: the same 20 s with the renderer changing every 2.5 s, as R does it.
+- `settings-main-menu.png`, `settings-display-section.png`, `settings-pause-menu.png`: the shared settings.
+
+### Not checked here
+
+- **No manual play-feel test.** Nobody has played this build by hand; all play above is scripted.
+- **Physical devices**: no phone, tablet, external gamepad, spinner or high-refresh display. The fallback threshold is a design value, not measured on slow hardware.
+- **Real Safari** play could not be checked: see the Safari line above.
+- **Photosensitivity**: Reduce motion and Reduce flashing are not a certification.
+- Original sound provenance (open since M3B) is unchanged.
+
+## Owner playtest checklist
+
+1. Open the candidate (below). First launch shows Classic; the options window's Display section shows a preview.
+2. Start; in play press **R** several times: Classic ↔ Redux Spectral, no pause, no hitch, the note in the corner.
+3. Escape: in the pause menu pick **Glass**, then **Rails**, then a backdrop; Resume. The preview follows.
+4. Clear a level with Redux on: the fly-through, star tunnel and arrival keep the appearance; press R mid-flight.
+5. Lose a ship in Redux: the fragment burst; game over and name entry in Redux (type an R: it is a letter).
+6. Steering: arrow keys / A-D and horizontal mouse move the ship the way they point along the bottom; level select Right raises the level.
+7. Reload: the renderer and appearance are remembered. Try Reduce motion: On.
+8. Suspend a run in Redux (pause menu), reload, Resume suspended run: the paused frame shows Redux exactly.
+9. Optional: Controls → rebind Toggle Classic / Redux; Restore display defaults; Original look.
+
+## Accessing the candidate
+
+- **Local file**: check out the branch (or download `dist/index.html` from it) and open `dist/index.html` in a desktop browser. No server or network is needed.
+- **Online without deploying**: the repository is public, so the raw file can be viewed through a raw-file proxy such as `https://raw.githack.com/Retro-Redux/Arashi-Redux/<candidate commit>/dist/index.html`. That is a third-party service, not this project's Pages; the Pages preview is not changed by this milestone.
+
+## Files
+
+| Part | Files |
+|---|---|
+| Production display, locked presets, fallback | `src/render/production.mjs` (new) |
+| Shell: toggle, settings, preview, note, fallback, resume watch | `src/app/main.mjs`, `tools/page.html` |
+| Settings v7, toggle action, routing | `src/shell/records.mjs`, `src/app/storage.mjs`, `src/app/bindings.mjs`, `src/app/routing.mjs` |
+| Resume history hook | `src/shell/suspend.mjs`, `src/app/suspendops.mjs` |
+| Archived review page | `tools/build.mjs` (`ARCHIVED`), `dist/redux-candidate.html` (unchanged bytes) |
+| Tests | `tests/m6b.test.mjs` (new); updated: `records`, `display`, `m4a`, `m5`, `m6a`, `redux-candidate`, `browser-smoke.mjs`, `safari-check.mjs` |
+| Evidence | `tools/m6b-capture.mjs` (new), `docs/evidence/m6b/` |

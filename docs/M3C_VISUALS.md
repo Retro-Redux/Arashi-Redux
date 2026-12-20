@@ -1,5 +1,7 @@
 # M3C — Classic and Redux looks, backgrounds, effects, title (issue #14)
 
+> **M6B note (2026-12-19):** the M3C Redux look and its sliders (glow, lines, particles, trails) are no longer offered in the game; it now offers the M6 Redux appearances instead (docs/M6B_PRODUCTION_REDUX.md). The Classic renderer, the Classic backgrounds, the title choices, reduced flashing and the Original look described here are unchanged. The M3C visual lab still shows the old Redux look.
+
 Branch `feature/m3c-visuals`, based on `feature/m3b-audio` at 8f6aeb8. Builds:
 - `dist/index.html`: the game.
 - `dist/visual-lab.html`: the visual lab. It is standalone and makes no requests.

@@ -6,13 +6,13 @@
 // The sequence follows the original (Flashmain.c main, PlayGame, DoCompleteGame): the options
 // panel (the original's start-up dialog), then the title loop; any key or click goes to the level
 // select; a game; game over with the score tables; back to the title loop.
-import { Game, DEFAULT_OPTIONS } from '../core/game.mjs';
+import { Game, DEFAULT_OPTIONS, emptyInput } from '../core/game.mjs';
 import { TitleSequence } from '../shell/title.mjs';
 import { LevelSelect } from '../shell/levelselect.mjs';
 import { GameOver } from '../shell/gameover.mjs';
-import { Display } from '../render/display.mjs';
+import { ProductionDisplay, FrameBudget, REDUX_HISTORY_STEPS, appearanceName } from '../render/production.mjs';
 import { TitleBrand } from '../shell/brand.mjs';
-import { visualDefaults, ORIGINAL_PRESET, VISUAL_KEYS, controlDefaults } from '../shell/records.mjs';
+import { visualDefaults, ORIGINAL_PRESET, VISUAL_KEYS, controlDefaults, DIRECTION_DEFAULTS, APPEARANCE_NAMES, REDUX_BACKGROUND_NAMES } from '../shell/records.mjs';
 import { recordGame, arcadeLimit, resetProgress, resetStats, checkpointArcade } from '../shell/progress.mjs';
 import { ACTIONS, ACTION_LABELS, MOUSE_ACTIONS, PAD_ACTIONS, PAD_BUTTON_NAMES, presetBindings, assignKey, clearKey, keyLabel, unboundActions, actionForKey } from './bindings.mjs';
 import { GamepadInput } from './gamepad.mjs';
@@ -42,8 +42,9 @@ export function startApp(data, win = window, soundPack = null) {
   const padEnabled = $('pad-enabled'), padDeadZone = $('pad-dead-zone'), padStatus = $('pad-status'), controlsStatus = $('controls-status');
   const hudInfoBox = $('hud-info'), autoResumeBox = $('auto-resume'), progressText = $('progress-text');
   const masterVolume = $('master-volume'), sfxVolume = $('sfx-volume'), muted = $('muted'), loudSounds = $('loud-sounds');
-  const lookSelect = $('look'), backgroundSelect = $('background'), glowRange = $('glow'), thicknessRange = $('thickness');
-  const particlesRange = $('particles'), trailsRange = $('trails'), reduceFlashSelect = $('reduce-flashing'), titleSelect = $('title-treatment');
+  const appearanceSelect = $('appearance'), reduxBackgroundSelect = $('redux-background'), backgroundSelect = $('background'), reduceMotionSelect = $('reduce-motion');
+  const decorFallbackBox = $('decor-fallback'), reduceFlashSelect = $('reduce-flashing'), titleSelect = $('title-treatment');
+  const previewCanvas = $('display-preview'), rendererState = $('renderer-state'), toast = $('renderer-toast');
   const soundSet = $('sound-set'), audioMixing = $('audio-mixing'), soundCheck = $('sound-check'), soundPlay = $('sound-play'), audioState = $('audio-state');
   const storageNote = $('storage-note');
   const params = new URLSearchParams(win.location.search);
@@ -66,10 +67,12 @@ export function startApp(data, win = window, soundPack = null) {
   let audio;
   try { audio = new AudioEngine({ settings, sounds: soundsFor(settings.soundSet) }); } catch { audio = new AudioEngine({ createContext: null, settings }); }
   const motionQuery = win.matchMedia ? win.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  const display = new Display({
-    createCanvas: (w, h) => { const c = doc.createElement('canvas'); c.width = w; c.height = h; return c; },
-    prefersReducedMotion: !!(motionQuery && motionQuery.matches),
-  });
+  let systemReducedMotion = !!(motionQuery && motionQuery.matches);
+  const createCanvas = (w, h) => { const c = doc.createElement('canvas'); c.width = w; c.height = h; return c; };
+  // M6B: Classic or a Redux appearance; it watches every game step either way (render/production.mjs).
+  const display = new ProductionDisplay({ createCanvas, prefersReducedMotion: systemReducedMotion });
+  const frameBudget = new FrameBudget();
+  let budgetLast = null, toastTimer = null, preview = null;
   let brand = new TitleBrand('classic');
   let audioClock = 0;                               // game time in seconds: the steps' ticks, never the wall clock
   const options = { ...DEFAULT_OPTIONS };
@@ -112,12 +115,11 @@ export function startApp(data, win = window, soundPack = null) {
     muted.checked = settings.muted;
     loudSounds.checked = settings.loudSounds;
     audioMixing.value = settings.audioMixing;
-    lookSelect.value = settings.look;
+    appearanceSelect.value = settings.appearance;
+    reduxBackgroundSelect.value = settings.reduxBackground;
     backgroundSelect.value = settings.background;
-    glowRange.value = String(settings.glow);
-    thicknessRange.value = String(settings.thickness);
-    particlesRange.value = String(settings.particles);
-    trailsRange.value = String(settings.trails);
+    reduceMotionSelect.value = settings.reduceMotion;
+    decorFallbackBox.checked = settings.decorFallback === 'auto';
     reduceFlashSelect.value = settings.reduceFlashing;
     titleSelect.value = settings.titleTreatment;
     progressionSelect.value = settings.progression;
@@ -191,6 +193,7 @@ export function startApp(data, win = window, soundPack = null) {
     gamepad.configure(settings.pad);
     const stranded = unboundActions(settings.keys, settings.mouseButtons, settings.pad);
     if (stranded.length) controlsStatus.textContent = 'Not bound: ' + stranded.map((a) => ACTION_LABELS[a]).join(', ') + '.';
+    showRendererState();                           // it names the toggle key
   }
   // The key table: two keys per action, each with a Change button (press a key; Escape cancels).
   function showKeys() {
@@ -199,7 +202,10 @@ export function startApp(data, win = window, soundPack = null) {
     for (const a of ACTIONS) {
       const tr = doc.createElement('tr'), th = doc.createElement('th');
       th.scope = 'row';
-      th.textContent = ACTION_LABELS[a] + (a === 'pause' ? ' (Escape always pauses)' : '');
+      // Steering rows say which way they turn with the current keyboard direction setting.
+      const turn = (cw) => (cw ? 'clockwise' : 'counter-clockwise');
+      th.textContent = a === 'right' ? `Steer right (turns ${turn(!settings.reverseKeys)})` : a === 'left' ? `Steer left (turns ${turn(settings.reverseKeys)})`
+        : ACTION_LABELS[a] + (a === 'pause' ? ' (Escape always pauses)' : '');
       tr.appendChild(th);
       for (const slot of [0, 1]) {
         const td = doc.createElement('td'), b = doc.createElement('button');
@@ -249,7 +255,7 @@ export function startApp(data, win = window, soundPack = null) {
   function restoreControls() {
     if (suspendBusy) return;
     const d = controlDefaults();
-    Object.assign(settings, { controlPreset: d.controlPreset, keys: d.keys, mouseButtons: d.mouseButtons, wheel: d.wheel, reverseWheel: d.reverseWheel, pad: d.pad, autofire: d.autofire, reverseKeys: false, mouseMode: 'right-clockwise', sensitivity: 4 });
+    Object.assign(settings, { controlPreset: d.controlPreset, keys: d.keys, mouseButtons: d.mouseButtons, wheel: d.wheel, reverseWheel: d.reverseWheel, pad: d.pad, autofire: d.autofire, ...DIRECTION_DEFAULTS, sensitivity: 4 });
     settingsToForm();
     readOptions();
     controlsStatus.textContent = 'Default controls restored.';
@@ -276,7 +282,8 @@ export function startApp(data, win = window, soundPack = null) {
     if (!focused) gamepad.clear();
     const h = r.held;
     input.setPad(focused && screen instanceof Game && !paused && overlay.hidden ? { left: h.left, right: h.right, fire: h.fire } : {});
-    for (const a of padRoute(r.pressed, { screen: screenKind(), paused, panel: !overlay.hidden, focused, reverseKeys: settings.reverseKeys })) {
+    // The level select moves the way the press points, whatever the gameplay steering direction (M6 review).
+    for (const a of padRoute(r.pressed, { screen: screenKind(), paused, panel: !overlay.hidden, focused, reverseKeys: false })) {
       if (a.action === 'resume-or-start') primary.click();
       else if (a.action === 'pause') pause('Gamepad pause pressed.', 'user');
       else if (a.action === 'start') pending.start = true;
@@ -458,6 +465,7 @@ export function startApp(data, win = window, soundPack = null) {
     let r;
     try {
       r = await resumeFromSlot({ storage, lock: slotLockFn, data, dataHash: dataHash(), mode: m, presentedText: shown, tick,
+        watch: { watch: (game, stepIt) => display.track(game, stepIt), watchSteps: REDUX_HISTORY_STEPS },
         progress: (f) => { status.textContent = `Restoring the run… ${Math.floor(100 * f)}%`; } });
     } catch (e) { r = { state: 'invalid', problem: `It could not be restored (${String(e && e.message || e)}).` }; }
     setBusy(false);
@@ -511,25 +519,77 @@ export function startApp(data, win = window, soundPack = null) {
     describe(); draw(); showSuspended();
   }
 
-  // ---- display (M3C): look, background, effects, reduced flashing, title branding --------------------
+  // ---- display (M3C, M6B): renderer, Redux appearance and backdrop, Classic background, motion,
+  // reduced flashing, decorative fallback, title branding --------------------------------------------
   // A display setting the player changes is remembered as chosen (settings.explicit); the others keep
-  // following the defaults.
+  // following the defaults. Choosing a Redux appearance or backdrop shows it (the renderer becomes
+  // Redux); the toggle key switches back to Classic, and "Original look" chooses Classic.
   function readDisplay() {
-    const lookBefore = settings.look, before = Object.fromEntries(VISUAL_KEYS.map((k) => [k, settings[k]]));
-    const int = (el, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(el.value)) || lo));
-    settings.look = lookSelect.value === 'redux' ? 'redux' : 'classic';
+    const before = Object.fromEntries(VISUAL_KEYS.map((k) => [k, settings[k]]));
+    settings.appearance = APPEARANCE_NAMES.includes(appearanceSelect.value) ? appearanceSelect.value : 'A';
+    settings.reduxBackground = REDUX_BACKGROUND_NAMES.includes(reduxBackgroundSelect.value) ? reduxBackgroundSelect.value : 'black';
+    if (settings.appearance !== before.appearance || settings.reduxBackground !== before.reduxBackground) settings.renderer = 'redux';
     settings.background = ['subtle', 'dynamic'].includes(backgroundSelect.value) ? backgroundSelect.value : 'black';
-    settings.glow = int(glowRange, 0, 100);
-    settings.thickness = int(thicknessRange, 50, 300);
-    settings.particles = int(particlesRange, 0, 100);
-    settings.trails = int(trailsRange, 0, 60);
+    settings.reduceMotion = reduceMotionSelect.value === 'on' ? 'on' : 'auto';
     settings.reduceFlashing = ['on', 'off', 'strict'].includes(reduceFlashSelect.value) ? reduceFlashSelect.value : 'auto';
+    settings.decorFallback = decorFallbackBox.checked ? 'auto' : 'off';
     settings.titleTreatment = ['rule', 'outline', 'segment'].includes(titleSelect.value) ? titleSelect.value : 'classic';
     for (const k of VISUAL_KEYS) if (settings[k] !== before[k] && !settings.explicit.includes(k)) settings.explicit.push(k);
+    applyDisplay();
+  }
+  // Settings to the display; the canvas size follows the renderer (Redux caps the backing store).
+  function applyDisplay() {
+    const was = display.renderer;
+    display.prefersReducedMotion = systemReducedMotion || settings.reduceMotion === 'on';
     display.configure(settings);
+    if (settings.decorFallback !== 'auto') display.lite = false;
+    else if (frameBudget.engaged) display.lite = true;
     if (brand.kind !== settings.titleTreatment) brand = new TitleBrand(settings.titleTreatment);
-    for (const el of [glowRange, thicknessRange, particlesRange, trailsRange]) el.disabled = settings.look !== 'redux';
-    if (lookBefore !== settings.look) resize();
+    showRendererState();
+    if (was !== display.renderer) resize();
+    drawPreview();
+  }
+  const toggleKeyName = () => (settings.keys.toggleRenderer.length ? settings.keys.toggleRenderer.map(keyLabel).join(' or ') : null);
+  const rendererName = () => (settings.renderer === 'redux' ? `Redux · ${appearanceName(settings.appearance)}` : 'Classic');
+  function showRendererState() {
+    const k = toggleKeyName();
+    rendererState.textContent = `Showing: ${rendererName()}. ` + (k ? `${k} switches between Classic and the Redux appearance at any time in play.` : 'No key is set for Toggle Classic / Redux (Controls).')
+      + (display.lite && display.reduxShown ? ' Redux decorations are lightened to keep the frame rate up.' : '');
+  }
+  // The toggle key (M6B): Classic <-> the chosen Redux appearance, at once, mid-step state untouched.
+  // A shell action: not recorded, not an input, no pause, no reset.
+  function toggleRenderer() {
+    settings.renderer = settings.renderer === 'redux' ? 'classic' : 'redux';
+    if (!settings.explicit.includes('renderer')) settings.explicit.push('renderer');
+    applyDisplay();
+    saveSettings();
+    draw();
+    showToast(rendererName());
+  }
+  // A short note over the corner of the playfield; it takes no input and never covers the field's centre.
+  function showToast(message) {
+    toast.textContent = message;
+    toast.hidden = false;
+    if (toastTimer) win.clearTimeout(toastTimer);
+    toastTimer = win.setTimeout(() => { toast.hidden = true; toastTimer = null; }, 1600);
+  }
+  // The settings preview: the selected Redux appearance, on the screen behind the window when there is
+  // one, else on a sample (level 8, a few seconds in, firing) that is only ever drawn here.
+  function drawPreview() {
+    if (!previewCanvas || overlay.hidden) return;
+    const r = previewCanvas.getBoundingClientRect(), dpr = Math.min(2, win.devicePixelRatio || 1);
+    if (r.width > 0) { const w = Math.round(r.width * dpr), h = Math.round(r.width * 0.75 * dpr); if (previewCanvas.width !== w || previewCanvas.height !== h) { previewCanvas.width = w; previewCanvas.height = h; } }
+    const pctx = previewCanvas.getContext('2d');
+    if (!pctx) return;
+    if (screen) { display.draw(pctx, screen, { as: 'redux', overlay: screen instanceof TitleSequence ? brand.lines : null, advanced: false }); return; }
+    if (!preview) {
+      const d = new ProductionDisplay({ createCanvas }), g = new Game(data, { seed: 108, startLevel: 8 });
+      for (let i = 0, play = 0; i < 400 && play < 36; i++) { d.track(g, () => g.step({ ...emptyInput(), fire: i % 3 !== 1, right: i % 40 < 12 })); if (g.phase === 'play') play++; }
+      preview = { display: d, game: g };
+    }
+    preview.display.prefersReducedMotion = display.prefersReducedMotion;
+    preview.display.configure({ ...settings, renderer: 'redux' });
+    preview.display.draw(pctx, preview.game, { advanced: false });
   }
 
   // Presets: the exact original presentation (chosen, so later default changes leave it alone), or
@@ -565,7 +625,7 @@ export function startApp(data, win = window, soundPack = null) {
   function resize() {
     // Redux draws more per line, so it caps the backing store: at most 2x the CSS size and about
     // 8 million pixels. Classic keeps the full device resolution, as before.
-    const redux = settings.look === 'redux', r = canvas.getBoundingClientRect();
+    const redux = display.reduxShown, r = canvas.getBoundingClientRect();
     let dpr = win.devicePixelRatio || 1;
     if (redux) dpr = Math.min(dpr, 2, Math.sqrt(8.3e6 / Math.max(1, r.width * r.height)));
     const w = Math.max(320, Math.round(r.width * dpr)), h = Math.max(240, Math.round(r.height * dpr));
@@ -611,6 +671,7 @@ export function startApp(data, win = window, soundPack = null) {
     closeConfirm();
     showSuspendButton();
     showOverlay(true);
+    drawPreview();
     primary.focus();
   }
 
@@ -698,7 +759,7 @@ export function startApp(data, win = window, soundPack = null) {
   // One step of whichever screen is up. Inputs that only mean "a press happened" are consumed here.
   function stepScreen() {
     const stepped = screen, ticks = screen.stepTicks();
-    const result = stepOne();
+    const result = display.track(stepped, stepOne);
     if (stepped instanceof TitleSequence) brand.step(stepped.demo ? null : stepped);
     audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this
     audioClock += ticks / 60.15;
@@ -773,7 +834,12 @@ export function startApp(data, win = window, soundPack = null) {
       }
       if (steps >= MAX_STEPS_PER_FRAME) acc = 0;
       if (steps) { draw(true); showInfo(); }
-    }
+      // Decorative fallback: the frame interval while a Redux appearance runs (never the game's speed).
+      if (display.reduxShown && settings.decorFallback === 'auto' && budgetLast !== null && frameBudget.feed(now - budgetLast)) {
+        display.lite = true; showRendererState(); showToast('Redux decorations lightened for speed');
+      }
+      budgetLast = now;
+    } else { budgetLast = null; frameBudget.reset(); }
     win.requestAnimationFrame(frame);
   }
 
@@ -810,9 +876,10 @@ export function startApp(data, win = window, soundPack = null) {
     stepScreen();
     draw();
   });
-  for (const control of [modeSelect, sensSelect, reverseKeys, gameModeSelect, fuseScores, muted, loudSounds, audioMixing, soundSet, lookSelect, backgroundSelect, reduceFlashSelect, titleSelect,
+  for (const control of [modeSelect, sensSelect, reverseKeys, gameModeSelect, fuseScores, muted, loudSounds, audioMixing, soundSet, appearanceSelect, reduxBackgroundSelect, backgroundSelect, reduceMotionSelect, decorFallbackBox, reduceFlashSelect, titleSelect,
     progressionSelect, wheelBox, reverseWheelBox, autofireSelect, padEnabled, hudInfoBox, autoResumeBox, $('mouse-0'), $('mouse-1'), $('mouse-2'), $('pad-fire'), $('pad-zap'), $('pad-pause')]) control.addEventListener('change', () => { readOptions(); showProgress(); });
   padDeadZone.addEventListener('input', readOptions);
+  reverseKeys.addEventListener('change', () => { if (!capturing) showKeys(); });
   for (const b of [0, 1, 2]) for (const a of MOUSE_ACTIONS) { const o = doc.createElement('option'); o.value = a; o.textContent = a === 'none' ? 'Nothing' : ACTION_LABELS[a]; $('mouse-' + b).appendChild(o); }
   for (const a of PAD_ACTIONS) for (const [i, name] of Object.entries(PAD_BUTTON_NAMES)) { const o = doc.createElement('option'); o.value = i; o.textContent = name; $('pad-' + a).appendChild(o); }
   presetSelect.addEventListener('change', () => { applyControlPreset(presetSelect.value); controlsStatus.textContent = presetSelect.value === 'custom' ? 'Change keys below.' : 'Keys and mouse buttons set to the ' + presetSelect.value + ' preset.'; });
@@ -829,8 +896,7 @@ export function startApp(data, win = window, soundPack = null) {
   $('confirm-yes').addEventListener('click', () => { if (suspendBusy) return; const a = confirmAction; closeConfirm(); if (a) a(); });
   $('confirm-no').addEventListener('click', () => { closeConfirm(); status.textContent = 'Cancelled: nothing was changed.'; });
   for (const control of [masterVolume, sfxVolume]) control.addEventListener('input', readOptions);
-  for (const control of [glowRange, thicknessRange, particlesRange, trailsRange]) control.addEventListener('input', () => { readOptions(); draw(); });
-  if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener('change', (e) => { display.prefersReducedMotion = e.matches; draw(); });
+  if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener('change', (e) => { systemReducedMotion = e.matches; applyDisplay(); draw(); });
   for (const id of SOUND_IDS) {
     if (UNREACHED.includes(id)) continue;
     const o = doc.createElement('option');
@@ -875,7 +941,7 @@ export function startApp(data, win = window, soundPack = null) {
     const inField = !!(e.target && /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox');
     const bound = actionForKey(settings.keys, e.code);
     const r = keyRoute({ code: e.code, key: e.key, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, inField },
-      { capturing: !!capturing, resumePending: !!resumeTimer, screen: screenKind(), active, bound, reverseKeys: settings.reverseKeys });
+      { capturing: !!capturing, resumePending: !!resumeTimer, screen: screenKind(), active, bound, reverseKeys: false });
     if (suspendBusy && r.route !== 'browser') { e.preventDefault(); return; }   // modal while checking or restoring
     if (r.prevent) e.preventDefault();
     if (r.route === 'browser' || r.route === 'ignore') return;
@@ -883,6 +949,7 @@ export function startApp(data, win = window, soundPack = null) {
     if (r.route === 'stay-paused') { win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; text.textContent = 'Staying paused. Select Resume to continue.'; return; }
     if (r.route === 'volume') { volumeKey(r.dir); return; }
     if (r.route === 'pause') { pause(e.code === 'Escape' ? 'Escape pressed.' : keyLabel(e.code) + ' pressed.', 'user'); return; }
+    if (r.route === 'toggle-renderer') { toggleRenderer(); return; }
     unlockAudio();
     if (r.route === 'game') { if (!e.repeat) input.keyDown(e.code); }
     else if (r.route === 'type') pending.keys.push(e.key);
@@ -920,7 +987,7 @@ export function startApp(data, win = window, soundPack = null) {
     gamepad,
     get audioClock() { return audioClock; },
     get brand() { return brand; },
-    records, settings, review, input, pause, audio, display, storageProblems: storage.problems,
+    records, settings, review, input, pause, audio, display, storageProblems: storage.problems, toggleRenderer, frameBudget,
   };
 
   settingsToForm();

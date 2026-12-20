@@ -36,8 +36,8 @@ export function slotLock(nav) {
 const noTick = () => Promise.resolve();
 
 // Rebuild a checked record in slices; true if it matches its check values.
-async function rebuildChecked(data, record, steps, tick, progress) {
-  const rb = rebuilder(data, record, steps);
+async function rebuildChecked(data, record, steps, tick, progress, watch = null) {
+  const rb = rebuilder(data, record, steps, watch || {});
   while (!rb.step(REBUILD_SLICE)) { if (progress) progress(rb.position / steps.length); await tick(); }
   return rb.verify() ? rb.game : null;
 }
@@ -64,7 +64,8 @@ export function suspendToSlot({ storage, lock, data, dataHash, mode, record, exp
 // record, steps, game } or { state, problem? }: none (empty now), changed (not what was shown),
 // unavailable, invalid, mismatch (did not rebuild exactly), kept (could not be taken out; still
 // stored), uncertain (whether it was taken out is unknown). Only 'resumed' may be played.
-export function resumeFromSlot({ storage, lock, data, dataHash, mode, presentedText, tick = noTick, progress = null }) {
+// watch: optional { watch, watchSteps } for the rebuild (suspend.mjs rebuilder).
+export function resumeFromSlot({ storage, lock, data, dataHash, mode, presentedText, tick = noTick, progress = null, watch = null }) {
   return lock(async () => {
     const got = storage.loadSuspended(mode);
     if (got.unavailable) return { state: 'unavailable' };
@@ -73,7 +74,7 @@ export function resumeFromSlot({ storage, lock, data, dataHash, mode, presentedT
     if (got.unreadable) return { state: 'invalid', problem: 'The suspended run is unreadable.' };
     const chk = checkRecord(got.value, mode, dataHash);
     if (!chk.record) return { state: 'invalid', problem: chk.problem };
-    const game = await rebuildChecked(data, chk.record, chk.steps, tick, progress);
+    const game = await rebuildChecked(data, chk.record, chk.steps, tick, progress, watch);
     if (!game) return { state: 'mismatch' };
     const rm = storage.removeSuspended(mode, got.text);
     if (rm.state === 'removed') return { state: 'resumed', record: chk.record, steps: chk.steps, game };

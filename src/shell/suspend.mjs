@@ -151,7 +151,10 @@ export function checkRecord(raw, mode, dataHash) {
 // Rebuild: a new game from the record's start, stepped through its inputs, in slices so a page can
 // show progress. Returns an object with step(n) (advance up to n steps; returns true when done),
 // done, game, and verify() (the state hash matches the record's).
-export function rebuilder(data, record, steps) {
+// watch (M6B, optional): watch(game, stepIt) is called for each of the last watchSteps steps instead of
+// stepping directly; it must call stepIt() exactly once. The display uses it to see the last moments of
+// a resumed run, as it would have in play. It cannot change the game: verify() still decides.
+export function rebuilder(data, record, steps, { watch = null, watchSteps = 0 } = {}) {
   const s = record.start;
   const game = new Game(data, { seed: s.seed, startLevel: s.startLevel, options: { ...s.options }, restart: s.restart, scoreTable: s.scoreTable, savedGame: s.saved ? { ...s.saved } : null });
   const changes = record.optionChanges;
@@ -166,7 +169,9 @@ export function rebuilder(data, record, steps) {
       for (; i < end; i++) {
         applyChanges();
         if (game.phase === 'over') return true;           // cannot happen for a sound record; verify() fails
-        game.step(unpackInput(steps[i]));
+        const input = unpackInput(steps[i]);
+        if (watch && i >= steps.length - watchSteps) watch(game, () => game.step(input));
+        else game.step(input);
       }
       if (i >= steps.length) applyChanges();
       return i >= steps.length;
