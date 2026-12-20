@@ -168,7 +168,7 @@ await page.selectOption('#mouse-mode', 'directional'); await page.selectOption('
 ok(await page.evaluate(() => { const o = window.__arashi.game.options; return o.absMove === false && o.sensitivity === 7; }), 'mouse mode and sensitivity reach the game');
 await page.selectOption('#mouse-mode', 'left-clockwise'); await page.locator('#reverse-keys').check();
 ok(await page.evaluate(() => { const a = window.__arashi; return a.game.options.absMove === true && a.game.options.rotationType === 1 && a.input.reverseKeys === true; }), 'rotary direction and reversed keys reach the game');
-ok(await page.evaluate(() => JSON.parse(localStorage.getItem('arashi-redux.settings.v6')).mouseMode === 'left-clockwise'), 'control choices are remembered');
+ok(await page.evaluate(() => JSON.parse(localStorage.getItem('arashi-redux.settings.v7')).mouseMode === 'left-clockwise'), 'control choices are remembered');
 await page.click('#primary');
 await waitFor((x) => x.mode === 'running' && x.phase === 'play' && x.heroState === 0, 'resume with reversed keys', 20000);
 const beforeReverse = (await state()).rawpos;
@@ -348,16 +348,18 @@ await shot('22-game-over-table');
 await waitShell((x) => x.go === 'initials', 'name entry', 30000);
 await page.waitForTimeout(800);
 await shot('23-name-entry');
-for (const k of ['a', 'b', 'c']) { await page.keyboard.press('Key' + k.toUpperCase()); await page.waitForTimeout(120); }
+// R is a letter here, not the renderer toggle (M6B).
+for (const k of ['r', 'b', 'c']) { await page.keyboard.press('Key' + k.toUpperCase()); await page.waitForTimeout(120); }
+ok(await page.evaluate(() => window.__arashi.settings.renderer === 'classic' && !window.__arashi.display.reduxShown), 'R typed on the name entry does not switch the renderer');
 await page.keyboard.press('Enter');
 v = await waitShell((x) => x.kind === 'TitleSequence', 'back to the title');
-ok(await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('arashi-redux.records.v1')); return r.scores.arcade[1].score === 45000 && r.scores.arcade[1].name === 'ABC   ' && r.saved.arcade.lvnum === 3; }), 'table and saved game stored');
-ok(await page.evaluate(() => window.__arashi.screen.texts.some((t) => t.text === 'ABC  ')), 'the top 10 shows the new name');
+ok(await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('arashi-redux.records.v1')); return r.scores.arcade[1].score === 45000 && r.scores.arcade[1].name === 'RBC   ' && r.saved.arcade.lvnum === 3; }), 'table and saved game stored');
+ok(await page.evaluate(() => window.__arashi.screen.texts.some((t) => t.text === 'RBC  ')), 'the top 10 shows the new name');
 await shot('24-top10-after-game');
 ok(await page.evaluate(() => window.__arashi.sessionHighest === 2 && window.__arashi.progress.arcadeHighest === 2 && JSON.parse(localStorage.getItem('arashi-redux.progress.v1')).arcadeHighest === 2), 'Arcade progress: level 2 completed, kept in its own key');
 // Reload: the tables and the saved game survive; slot 0 resumes it.
 await page.goto(plain);
-ok(await page.evaluate(() => window.__arashi.records.scores.arcade[1].name === 'ABC   '), 'tables persist across a reload');
+ok(await page.evaluate(() => window.__arashi.records.scores.arcade[1].name === 'RBC   '), 'tables persist across a reload');
 await page.click('#primary');
 await waitShell((x) => x.kind === 'TitleSequence', 'title');
 await page.mouse.click(cb.x + cb.width / 2, cb.y + cb.height / 2);
@@ -426,7 +428,7 @@ ok((await audio()).played === pausedPlayed, 'nothing plays while paused');
 await page.locator('#muted').check();
 await page.fill('#master-volume', '40');
 await page.dispatchEvent('#master-volume', 'input');
-ok(await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('arashi-redux.settings.v6')); return st.version === 6 && st.muted === true && st.masterVolume === 40; }), 'sound settings stored (v6)');
+ok(await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('arashi-redux.settings.v7')); return st.version === 7 && st.muted === true && st.masterVolume === 40; }), 'sound settings stored (v6)');
 ok(/muted/i.test(await page.textContent('#audio-state')), 'the page shows muted');
 await shot('26-sound-settings');
 await page.locator('#muted').uncheck();
@@ -447,7 +449,7 @@ await page.click('#sound-play');
 ok(await page.evaluate(() => !!window.__arashi.audio.sources.preview), 'sound check plays the chosen effect');
 ok((await audio()).played === before, 'the sound check is outside the game\'s channels');
 await page.selectOption('#sound-set', 'authored');
-ok(await page.evaluate(() => JSON.parse(localStorage.getItem('arashi-redux.settings.v6')).soundSet === 'authored' && window.__arashi.audio.buffers.size === 0), 'switching to the new effects is stored and reloads the sounds');
+ok(await page.evaluate(() => JSON.parse(localStorage.getItem('arashi-redux.settings.v7')).soundSet === 'authored' && window.__arashi.audio.buffers.size === 0), 'switching to the new effects is stored and reloads the sounds');
 await page.click('#sound-play');
 ok(await page.evaluate(() => window.__arashi.audio.buffers.get('Springy').length === 7078), 'the new effects play (same length as the original)');
 await page.selectOption('#sound-set', 'original');
@@ -455,8 +457,8 @@ await page.selectOption('#sound-set', 'original');
 // other backgrounds, the original title and reduced flashing selectable; presets; reduced motion;
 // the backing-store cap; then the visual lab page. ----
 await page.goto(plain);
-ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.look === 'classic' && st.background === 'dynamic' && st.titleTreatment === 'outline' && st.glow === 40 && st.thickness === 125 && st.trails === 0 && st.explicit.length === 0; }), 'approved defaults: Classic, Dynamic, title B (Redux values 40 / 125 / trails off)');
-ok(await page.evaluate(() => document.getElementById('glow').disabled && document.getElementById('background').value === 'dynamic' && document.getElementById('title-treatment').value === 'outline'), 'the form shows the defaults; effect sliders off in Classic');
+ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.renderer === 'classic' && st.appearance === 'A' && st.reduxBackground === 'black' && st.background === 'dynamic' && st.titleTreatment === 'outline' && st.explicit.length === 0; }), 'approved defaults: Classic, Dynamic, title B; Redux Spectral on black when switched');
+ok(await page.evaluate(() => document.getElementById('appearance').value === 'A' && document.getElementById('background').value === 'dynamic' && document.getElementById('title-treatment').value === 'outline'), 'the form shows the defaults');
 await page.click('#primary');
 await waitShell((x) => x.kind === 'TitleSequence', 'title');
 for (let i = 0; i < 400 && !(await page.evaluate(() => window.__arashi.brand.lines.length > 0)); i++) await page.waitForTimeout(50);
@@ -467,15 +469,19 @@ for (let i = 0; i < 300 && (await page.evaluate(() => !!window.__arashi.screen.l
 ok(await page.evaluate(() => !window.__arashi.screen.logo && window.__arashi.brand.lines.length === 0), 'the mark goes with the logo');
 await page.keyboard.press('KeyP');
 const dprBefore = await page.evaluate(() => document.getElementById('screen').width);
-await page.selectOption('#look', 'redux');
+// M6B: choosing a Redux appearance shows it; no effect sliders or developer controls in the game.
+await page.selectOption('#appearance', 'B');
 await page.selectOption('#reduce-flashing', 'strict');
-ok(await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('arashi-redux.settings.v6')); return st.look === 'redux' && st.reduceFlashing === 'strict' && st.explicit.includes('look') && st.explicit.includes('reduceFlashing') && !st.explicit.includes('background'); }), 'chosen display settings are stored as chosen (v6); the rest still follow the defaults');
-ok(await page.evaluate(() => !document.getElementById('glow').disabled && window.__arashi.display.flashMode === 'strict'), 'Redux sliders on; no full-screen flashes');
+ok(await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('arashi-redux.settings.v7')); return st.renderer === 'redux' && st.appearance === 'B' && st.reduceFlashing === 'strict' && ['renderer', 'appearance', 'reduceFlashing'].every((k) => st.explicit.includes(k)) && !st.explicit.includes('background'); }), 'chosen display settings are stored as chosen (v7); the rest still follow the defaults');
+ok(await page.evaluate(() => window.__arashi.display.reduxShown && window.__arashi.display.appearance === 'B' && window.__arashi.display.flashMode === 'strict'), 'Redux Glass shown; no full-screen flashes');
+ok(await page.evaluate(() => ['look', 'glow', 'thickness', 'particles', 'trails', 'candidate-look', 'candidate-tweaks', 'redux-review-controls'].every((id) => !document.getElementById(id))), 'no effect sliders or developer controls in the production settings');
 ok(await page.evaluate(() => { const c = document.getElementById('screen'), r = c.getBoundingClientRect(); return c.width <= r.width * 2 + 1 && c.width * c.height <= 8.4e6; }), 'Redux backing store within the cap (' + dprBefore + ' px wide before)');
 await page.click('#preset-original');
-ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.look === 'classic' && st.background === 'black' && st.titleTreatment === 'classic' && ['look', 'background', 'titleTreatment'].every((k) => st.explicit.includes(k)); }), 'Original look preset: Classic, black, original title, kept as chosen');
+ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.renderer === 'classic' && st.background === 'black' && st.titleTreatment === 'classic' && ['renderer', 'background', 'titleTreatment'].every((k) => st.explicit.includes(k)) && st.appearance === 'B'; }), 'Original look preset: Classic, black, original title, kept as chosen; the Redux appearance stays chosen for R');
+const unrelated = await page.evaluate(() => JSON.stringify((({ masterVolume, muted, sensitivity, mouseMode, keys, restart }) => ({ masterVolume, muted, sensitivity, mouseMode, keys, restart }))(window.__arashi.settings)));
 await page.click('#preset-default');
-ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.look === 'classic' && st.background === 'dynamic' && st.titleTreatment === 'outline' && st.reduceFlashing === 'auto' && st.explicit.length === 0; }), 'Default look restores the defaults');
+ok(await page.evaluate((u) => { const st = window.__arashi.settings; return st.renderer === 'classic' && st.appearance === 'A' && st.reduxBackground === 'black' && st.background === 'dynamic' && st.titleTreatment === 'outline' && st.reduceFlashing === 'auto' && st.reduceMotion === 'auto' && st.explicit.length === 0
+  && JSON.stringify((({ masterVolume, muted, sensitivity, mouseMode, keys, restart }) => ({ masterVolume, muted, sensitivity, mouseMode, keys, restart }))(st)) === u; }, unrelated), 'Restore display defaults restores only the display settings');
 await page.emulateMedia({ reducedMotion: 'reduce' });
 await page.waitForTimeout(100);
 ok(await page.evaluate(() => window.__arashi.display.prefersReducedMotion && window.__arashi.display.flashMode === 'strict'), 'Auto: no full-screen flashes under the system reduced-motion setting');
@@ -483,11 +489,98 @@ await page.emulateMedia({ reducedMotion: 'no-preference' });
 await page.waitForTimeout(100);
 ok(await page.evaluate(() => window.__arashi.display.flashMode === 'off'), 'Auto without it: flashes as the original');
 
+// ---- M6B: live Classic / Redux switching, the shared settings and preview, persistence. ----
+await page.goto(url);
+await page.evaluate(() => { localStorage.removeItem('arashi-redux.settings.v7'); });
+await page.goto(url);
+const previewLit = () => page.evaluate(() => { const c = document.getElementById('display-preview'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) n++; return n; });
+ok(await page.evaluate(() => window.__arashi.settings.renderer === 'classic' && !window.__arashi.display.reduxShown), 'first launch: Classic');
+ok(await previewLit() > 200, 'the main menu shows a preview of the selected Redux appearance');
+ok(/Showing: Classic\. R switches/.test(await page.textContent('#renderer-state')), 'the settings say what is shown and which key switches');
+await page.click('#primary');
+await waitFor((x) => x.mode === 'running' && x.phase === 'play', 'M6B play', 20000);
+const m6b0 = await page.evaluate(() => ({ changes: window.__arashi.replay.optionChanges.length, frame: window.__arashi.game.frameCounter }));
+await page.keyboard.press('KeyR');
+ok(await page.evaluate(() => { const a = window.__arashi, t = document.getElementById('renderer-toast'); return a.display.reduxShown && a.settings.renderer === 'redux' && a.mode === 'running' && !t.hidden && t.textContent === 'Redux · Spectral'; }), 'R switches to Redux at once, in play, with a short confirmation; the game keeps running');
+await page.waitForTimeout(500);
+ok(await page.evaluate((b) => { const a = window.__arashi; return a.game.frameCounter > b.frame + 3 && a.replay.optionChanges.length === b.changes && a.input.held.size === 0; }, m6b0), 'the run went on; nothing recorded; R never held as a game key');
+ok(await lit() > 500, 'Redux draws the game');
+ok(await page.evaluate(() => JSON.parse(localStorage.getItem('arashi-redux.settings.v7')).renderer === 'redux'), 'the renderer is remembered');
+await shot('m6b-1-toggle-redux-spectral');
+await page.waitForTimeout(1800);
+ok(await page.evaluate(() => document.getElementById('renderer-toast').hidden), 'the confirmation goes by itself');
+await page.keyboard.press('KeyR');
+ok(await page.evaluate(() => !window.__arashi.display.reduxShown && document.getElementById('renderer-toast').textContent === 'Classic'), 'R again: Classic');
+await page.keyboard.press('KeyR');
+await page.keyboard.press('Escape');
+await waitFor((x) => x.mode === 'paused', 'Escape pauses');
+await page.keyboard.press('KeyR');
+ok(await page.evaluate(() => window.__arashi.display.reduxShown && window.__arashi.mode === 'paused'), 'R does nothing while paused (the settings are up)');
+await page.selectOption('#appearance', 'C');
+ok(await page.evaluate(() => window.__arashi.display.appearance === 'C' && window.__arashi.display.reduxShown && /Redux · Rails/.test(document.getElementById('renderer-state').textContent)), 'the pause menu settings choose the appearance');
+ok(await previewLit() > 200, 'the pause menu preview shows the paused game in the selected appearance');
+await page.selectOption('#redux-background', 'nebula');
+ok(await page.evaluate(() => window.__arashi.display.reduxBackground === 'nebula'), 'backdrop chosen');
+await shot('m6b-2-pause-settings');
+await page.selectOption('#appearance', 'B');
+await page.selectOption('#redux-background', 'black');
+await page.click('#primary');
+await waitFor((x) => x.mode === 'running', 'resume after display settings');
+// A fly-through: level 1 cleared by the pilot; R switches mid-flight.
+await page.keyboard.down('Space');
+// The same pilot as above; with the corrected steering D turns counter-clockwise, so the keys swap.
+const pilot6 = setInterval(() => {
+  page.evaluate(() => {
+    const g = window.__arashi.game; if (g.phase !== 'play') return 0;
+    let best = null; for (const f of g.flippers) if (f.state === 2 && (!best || f.levelF < best.levelF)) best = f;
+    if (!best) return 0;
+    const n = g.grid.numsegs; let d = best.lane - g.hero.lane; if (d > n / 2) d -= n; if (d < -n / 2) d += n;
+    return window.__arashi.settings.reverseKeys ? -Math.sign(d) : Math.sign(d);
+  }).then(async (dir) => {
+    if (dir > 0) { await page.keyboard.up('KeyA'); await page.keyboard.down('KeyD'); }
+    else if (dir < 0) { await page.keyboard.up('KeyD'); await page.keyboard.down('KeyA'); }
+    else { await page.keyboard.up('KeyA'); await page.keyboard.up('KeyD'); }
+  }).catch(() => {});
+}, 60);
+await waitFor((x) => x.phase === 'fly' || x.phase === 'flywait', 'fly-through', 90000);
+clearInterval(pilot6);
+await page.waitForTimeout(150);
+await page.keyboard.up('KeyA'); await page.keyboard.up('KeyD'); await page.keyboard.up('Space');
+await page.keyboard.press('KeyR');
+await page.waitForTimeout(150);
+ok(await page.evaluate(() => !window.__arashi.display.reduxShown && ['fly', 'flywait', 'intro'].includes(window.__arashi.game.phase)), 'R switches to Classic during the fly-through');
+await page.keyboard.press('KeyR');
+await page.waitForTimeout(120);
+ok(await page.evaluate(() => { const d = window.__arashi.display; return d.reduxShown && d.studyTrace && (d.studyTrace.fields.length > 0 || d.studyTrace.starfields.length > 0); }), 'and back to Redux mid-flight: the travel layers are there (no Classic frame)');
+await shot('m6b-3-flythrough-glass');
+await waitFor((x) => x.level === 2 && x.phase === 'play', 'level 2', 60000);
+ok(await page.evaluate(() => window.__arashi.display.reduxShown && window.__arashi.mode === 'running'), 'Redux carried into the next level');
+// Rebinding follows the existing rule: R taken by Fire leaves the toggle without a key.
+await page.keyboard.press('Escape');
+await waitFor((x) => x.mode === 'paused', 'pause for rebinding');
+await page.evaluate(() => document.querySelector('button[data-action="fire"][data-slot="1"]').focus());
+await page.keyboard.press('Enter'); await page.keyboard.press('KeyR');
+ok(await page.evaluate(() => { const k = window.__arashi.settings.keys; return k.fire.includes('KeyR') && k.toggleRenderer.length === 0; }) && /taken from Toggle Classic \/ Redux/.test(await page.textContent('#controls-status')), 'binding R to Fire takes it from the toggle, as for any action');
+ok(/No key is set for Toggle Classic \/ Redux/.test(await page.textContent('#renderer-state')), 'the display settings say the toggle has no key');
+await page.evaluate(() => document.querySelector('button[data-action="toggleRenderer"][data-slot="0"]').focus());
+await page.keyboard.press('Enter'); await page.keyboard.press('KeyT');
+ok(await page.evaluate(() => window.__arashi.settings.keys.toggleRenderer[0] === 'KeyT'), 'the toggle rebinds to T');
+await page.click('#primary');
+await waitFor((x) => x.mode === 'running', 'resume after rebinding');
+await page.keyboard.press('KeyT');
+ok(await page.evaluate(() => !window.__arashi.display.reduxShown), 'T switches now');
+await page.keyboard.press('KeyT');
+await page.goto(url);
+ok(await page.evaluate(() => { const a = window.__arashi; return a.display.reduxShown && a.settings.appearance === 'B' && a.settings.keys.toggleRenderer[0] === 'KeyT'; }), 'after a reload: Redux Glass, the new key');
+await page.click('#restore-controls');
+ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.keys.toggleRenderer[0] === 'KeyR' && st.mouseMode === 'left-clockwise' && st.reverseKeys === true; }), 'Restore default controls: R, corrected steering');
+await page.click('#preset-default');
+
 // ---- M4A: controls, remapping by keyboard alone, gamepad, autofire, progress, restart, auto-resume. ----
 await page.goto(plain);
-await page.evaluate(() => { localStorage.removeItem('arashi-redux.settings.v6'); localStorage.removeItem('arashi-redux.progress.v1'); });
+await page.evaluate(() => { localStorage.removeItem('arashi-redux.settings.v7'); localStorage.removeItem('arashi-redux.progress.v1'); });
 await page.goto(plain);
-ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.version === 6 && st.controlPreset === 'modern' && st.autofire === 'off' && st.progression === 'saved' && st.mouseMode === 'right-clockwise'; }), 'M4A defaults: modern keys, autofire off, saved progress, original rotary mouse');
+ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.version === 7 && st.controlPreset === 'modern' && st.autofire === 'off' && st.progression === 'saved' && st.mouseMode === 'left-clockwise' && st.reverseKeys === true && st.renderer === 'classic'; }), 'M4A defaults (M6B): modern keys, autofire off, saved progress, corrected steering, Classic');
 ok(await page.evaluate(() => [...document.querySelectorAll('#panel fieldset legend')].map((l) => l.textContent).join('|') === 'Game|Controls|Gamepad|Play and accessibility|Display|Sound'), 'settings in labelled sections');
 // Keyboard only: Tab to the Fire "Key 1" button, Enter, then press F.
 await page.focus('#primary');
@@ -498,7 +591,7 @@ ok(await page.evaluate(() => getComputedStyle(document.activeElement).outlineSty
 await page.keyboard.press('Enter');
 ok(/Press the key for Fire/.test(await page.textContent('#controls-status')), 'Enter starts listening for a key');
 await page.keyboard.press('KeyF');
-ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.keys.fire[0] === 'KeyF' && st.controlPreset === 'custom' && JSON.parse(localStorage.getItem('arashi-redux.settings.v6')).keys.fire[0] === 'KeyF'; }), 'F bound to fire, stored, preset now custom');
+ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.keys.fire[0] === 'KeyF' && st.controlPreset === 'custom' && JSON.parse(localStorage.getItem('arashi-redux.settings.v7')).keys.fire[0] === 'KeyF'; }), 'F bound to fire, stored, preset now custom');
 ok(await page.evaluate(() => document.activeElement && document.activeElement.dataset.action === 'fire'), 'focus stays on the changed control');
 await page.evaluate(() => document.querySelector('button[data-action="fire"][data-slot="1"]').focus());
 await page.keyboard.press('Enter'); await page.keyboard.press('KeyE');
@@ -609,7 +702,7 @@ const toArcadeGame = async () => {
   return waitShell((x) => x.phase === 'play', 'play', 30000);
 };
 await page.goto(plain);
-await page.evaluate(() => { localStorage.removeItem('arashi-redux.settings.v6'); localStorage.removeItem('arashi-redux.progress.v1'); });
+await page.evaluate(() => { localStorage.removeItem('arashi-redux.settings.v7'); localStorage.removeItem('arashi-redux.progress.v1'); });
 await page.goto(plain);
 // 1. Browser shortcuts first: Ctrl / Cmd / Alt with bound keys do nothing in the game and are not blocked.
 await page.focus('button[data-action="fire"][data-slot="0"]'); await page.keyboard.press('Enter');
@@ -1002,13 +1095,13 @@ await page.evaluate(() => { document.getElementById('panel').scrollTop = 0; });
 await shot('60-storage-notice');
 await page.evaluate(() => { Storage.prototype.setItem = window.__realSet5; });
 await page.selectOption('#reduce-flashing', 'auto');
-ok(await page.evaluate(() => document.getElementById('storage-note').hidden && JSON.parse(localStorage.getItem('arashi-redux.settings.v6')).reduceFlashing === 'auto'), 'stored again: the notice goes');
-const settingsBefore = await page.evaluate(() => localStorage.getItem('arashi-redux.settings.v6'));
+ok(await page.evaluate(() => document.getElementById('storage-note').hidden && JSON.parse(localStorage.getItem('arashi-redux.settings.v7')).reduceFlashing === 'auto'), 'stored again: the notice goes');
+const settingsBefore = await page.evaluate(() => localStorage.getItem('arashi-redux.settings.v7'));
 await page.evaluate(() => localStorage.setItem('arashi-redux.progress.v1', '{not json'));
 await page.goto(plain);
 const corruptNote = await page.textContent('#storage-note');
 ok(/defaults are used for: progress\./.test(corruptNote) && await page.evaluate(() => localStorage.getItem('arashi-redux.progress.v1.corrupt') === '{not json'), 'unreadable progress: said, defaults used, text kept aside');
-await page.evaluate((t) => { localStorage.removeItem('arashi-redux.progress.v1'); localStorage.removeItem('arashi-redux.progress.v1.corrupt'); localStorage.setItem('arashi-redux.settings.v6', t); }, settingsBefore);
+await page.evaluate((t) => { localStorage.removeItem('arashi-redux.progress.v1'); localStorage.removeItem('arashi-redux.progress.v1.corrupt'); localStorage.setItem('arashi-redux.settings.v7', t); }, settingsBefore);
 await page.goto(plain);
 ok(await page.evaluate(() => document.getElementById('storage-note').hidden), 'readable again: no notice');
 {

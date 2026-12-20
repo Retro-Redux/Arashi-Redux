@@ -100,6 +100,15 @@ try {
   ok(await js('return window.__arashi.game.shots.length') > 0, 'Space fires');
   await keys([[{ type: 'keyUp', value: K.Space }]]);
   await shot('3-play');
+  // M6B: R switches to the Redux appearance in play, at once; the run keeps going.
+  const f0 = await js('return window.__arashi.game.frameCounter');
+  await keys(['r']);
+  await sleep(400);
+  ok(await js("const a = window.__arashi; return a.display.reduxShown && a.mode === 'running' && !document.getElementById('renderer-toast').hidden"), 'R switches to Redux Spectral in play, with the confirmation');
+  ok(await js('return window.__arashi.game.frameCounter') > f0, 'the run kept going');
+  const litR = await js("const c = document.getElementById('screen'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) n++; return n;");
+  ok(litR > 500, `Redux draws in Safari (${litR} lit pixels)`);
+  await shot('3b-redux-spectral');
   // Mouse: real Safari reports movementX for moves (automated WebKit does not), so drag steering is
   // checked here. Pointer lock, if Safari grants it to automation, steers the same way.
   const locked = await js("return document.pointerLockElement === document.getElementById('screen')");
@@ -128,6 +137,8 @@ try {
   await waitFor("!window.__arashi.suspendBusy && window.__arashi.mode === 'paused'", 'restore', 30000);
   const after = await js("return { hash: window.__arashi.stateHash(), steps: window.__arashi.replay.steps.length, slot: localStorage.getItem('arashi-redux.suspend.v1.arcade') }");
   ok(after.hash === before.hash && after.steps === before.steps && after.slot === null, `reload, Resume suspended run: same state (${after.hash}), taken out of storage`);
+  ok(await js("return window.__arashi.display.reduxShown && window.__arashi.settings.renderer === 'redux'"), 'the Redux renderer was remembered across the reload and draws the restored run');
+  await shot('4b-restored-redux');
   await js("document.getElementById('primary').click(); return true");
   await waitFor("window.__arashi.mode === 'running'", 'running after resume');
   ok(true, 'the restored run continues');
