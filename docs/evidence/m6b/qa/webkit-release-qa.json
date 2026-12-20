@@ -1,0 +1,109 @@
+{
+ "engine": "webkit",
+ "version": "17.4",
+ "date": "2026-12-20",
+ "results": [
+  {
+   "area": "environment",
+   "check": "file://: storage, Web Locks, inert, Web Audio, pointer lock, Gamepad API",
+   "result": "pass",
+   "detail": "{\"secure\":true,\"locks\":true,\"inert\":true,\"audio\":true,\"pointerLock\":true,\"storage\":true,\"gamepadApi\":true}"
+  },
+  {
+   "area": "environment",
+   "check": "file://: Suspend run can use Web Locks",
+   "result": "info",
+   "detail": "Web Locks available"
+  },
+  {
+   "area": "environment",
+   "check": "http://127.0.0.1: storage, Web Locks, inert, Web Audio, pointer lock, Gamepad API",
+   "result": "pass",
+   "detail": "{\"secure\":true,\"locks\":true,\"inert\":true,\"audio\":true,\"pointerLock\":true,\"storage\":true,\"gamepadApi\":true}"
+  },
+  {
+   "area": "environment",
+   "check": "http://127.0.0.1: Suspend run can use Web Locks",
+   "result": "info",
+   "detail": "Web Locks available"
+  },
+  {
+   "area": "layout",
+   "check": "1920×1080 (desktop): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 0 px; playfield 1350×1013"
+  },
+  {
+   "area": "layout",
+   "check": "1440×900 (laptop): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 0 px; playfield 1110×833"
+  },
+  {
+   "area": "layout",
+   "check": "1366×768 (small laptop): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 126 px; playfield 934×701"
+  },
+  {
+   "area": "layout",
+   "check": "1280×800 (small laptop): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 153 px; playfield 977×732"
+  },
+  {
+   "area": "layout",
+   "check": "1024×768 (tablet landscape): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 407 px; playfield 934×701"
+  },
+  {
+   "area": "layout",
+   "check": "768×1024 (tablet portrait): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 556 px; playfield 768×576"
+  },
+  {
+   "area": "layout",
+   "check": "390×844 (phone portrait): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 2234 px; playfield 390×293"
+  },
+  {
+   "area": "layout",
+   "check": "844×390 (phone landscape): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 1118 px; playfield 430×323"
+  },
+  {
+   "area": "layout",
+   "check": "360×640 (small phone): nothing wider than the window, Start visible, playfield in view",
+   "result": "pass",
+   "detail": "options window scrolls 2491 px; playfield 360×270"
+  },
+  {
+   "area": "keyboard",
+   "check": "Shift+Alt+Tab from Start, then Alt+Tab ×150: focus never reaches the playfield behind the options window",
+   "result": "pass",
+   "detail": "never left the window"
+  },
+  {
+   "area": "keyboard",
+   "check": "visible focus outline on buttons",
+   "result": "info",
+   "detail": "outline: solid (focus-visible style 2px #8bd5ff in the page CSS)"
+  },
+  {
+   "area": "suspend",
+   "check": "a run suspended by the accepted M4B build (5befa58) is listed and resumes in this build to the same state",
+   "result": "pass",
+   "detail": "level 1, 113 steps, state 4eeb26040e6d3876 → 4eeb26040e6d3876"
+  },
+  {
+   "area": "console",
+   "check": "this build: no console errors or warnings, no requests elsewhere",
+   "result": "pass",
+   "detail": "none"
+  }
+ ]
+}

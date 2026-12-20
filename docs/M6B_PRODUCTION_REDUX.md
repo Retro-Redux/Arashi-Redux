@@ -68,20 +68,20 @@ Older keys are read once and left in place, so an older build on the same site k
 
 | Check | Result |
 |---|---|
-| `node --test tests/` with `ARASHI_UPSTREAM` (pinned upstream 9478ac6) | __NODE__ |
+| `node --test tests/` with `ARASHI_UPSTREAM` (pinned upstream 9478ac6) | 287 tests: 287 pass, 0 fail, 0 skipped (11 new in `tests/m6b.test.mjs`) |
 | `node tools/build.mjs --check` | every page matches its sources; both archived pages match their hashes |
 | New `tests/m6b.test.mjs` (11 tests) | locked presets; state identity (snapshot, display list, sounds, events) with live switches every 7 steps through 2,600 steps, deaths and level changes; title demos; no Classic fallback in any screen or phase; switching mid-fly-through; Classic draw parity with the existing Display; resumed-run presentation; toggle routing and rebinding; corrected steering moves the projected ship; fallback rules |
-| Browser smoke, Google Chrome (Playwright) | __CHROME__ |
-| Browser smoke, Firefox (Playwright) | __FIREFOX__ |
-| Browser smoke, WebKit 17.4 (Playwright 1.45.3, the last build for macOS 12) | __WEBKIT__ |
-| Real Safari (safaridriver) | __SAFARI__ |
-| Reproducibility | __REPRO__ |
+| Browser smoke, Google Chrome (Playwright) | Chrome 150.0.7871.125: **237 checks pass** (M5: 213), console problems none. Release QA (`tests/release-qa.mjs`): 14 pass, 0 fail |
+| Browser smoke, Firefox (Playwright) | Firefox 148.0.2: **235 checks pass** (M5: 211), pointer capture granted, console problems none. Release QA: 14 pass, 0 fail |
+| Browser smoke, WebKit 17.4 (Playwright 1.45.3, the last build for macOS 12) | WebKit 17.4: **235 checks pass** (M5: 211); mouse-drag steering not verifiable there (automated moves carry no movementX, as in M5). Release QA: 14 pass, 0 fail |
+| Real Safari (safaridriver) | Safari 17.6 through safaridriver, an automation window on this Mac: **15 checks pass**, including R in play (immediate, run continues, note shown), Redux drawing, mouse drag, Suspend run while Redux shows, reload, Resume suspended run to the same state, Redux remembered and drawing the restored run, the run continuing. It then times out on "Escape pauses": Safari granted pointer lock to automation this time, and Escape did not pause. **The pre-M6B build (bea9240) fails the same check the same way**, so this predates M6B; whether it is an automation artifact or a real Safari gap needs a hand check (checklist item 10) |
+| Reproducibility | `git archive` of the head into an empty folder, built pages deleted, rebuilt with Node 20.20.2 and with Node 24.21.0: byte-identical to the committed pages; `--check` passes all six |
 
 The browser smoke adds an M6B section: first launch is Classic, the main-menu preview draws, R in play (immediate, run keeps going, nothing recorded, never held as a game key, stored), the note goes by itself, R ignored while paused, appearance and backdrop chosen in the pause menu with its preview, switching both ways during a fly-through with the travel layers present, Redux carried into the next level, R typed on the name entry stays a letter, rebinding conflicts (R taken by Fire leaves the toggle unbound and says so; the toggle rebinds to T and T works), persistence across a reload, Restore default controls, and Restore display defaults leaving sound, controls and mode alone.
 
 ### Evidence (docs/evidence/m6b)
 
-Made by `NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs stills|motion|settings docs/evidence/m6b`. The tool pauses the real page and steps its real game through the production display, one step per frame, seed 12345 with a scripted pilot, so Classic and A/B/C pictures of a moment are the same game state.
+Release QA results (all three engines) and their layout screenshots: `docs/evidence/m6b/qa/` (desktop 1920×1080 and laptop 1440×900 need no scrolling in the options window, as in M5). Made by `NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs stills|motion|settings docs/evidence/m6b`. The tool pauses the real page and steps its real game through the production display, one step per frame, seed 12345 with a scripted pilot, so Classic and A/B/C pictures of a moment are the same game state.
 
 - `m6b-sheet.png`: play, fly-through, star tunnel, arrival, ship lost, title, demo, level select, game over — Classic (before) beside Spectral, Glass and Rails (after). Each picture is also kept as `<moment>-<classic|A|B|C>.png`.
 - `m6b-A-spectral.mp4`, `m6b-B-glass.mp4`, `m6b-C-rails.mp4`, `m6b-classic-classic.mp4`: 20 s of level 1 to the fly-through, star tunnel and level 2 arrival, at the game's 20.05 drawings a second.
@@ -93,7 +93,7 @@ Made by `NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs stills|motion|set
 
 - **No manual play-feel test.** Nobody has played this build by hand; all play above is scripted.
 - **Physical devices**: no phone, tablet, external gamepad, spinner or high-refresh display. The fallback threshold is a design value, not measured on slow hardware.
-- **Real Safari** play could not be checked: see the Safari line above.
+- **Real Safari, Escape under pointer lock**: pre-existing, see the Safari line above.
 - **Photosensitivity**: Reduce motion and Reduce flashing are not a certification.
 - Original sound provenance (open since M3B) is unchanged.
 
@@ -108,6 +108,7 @@ Made by `NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs stills|motion|set
 7. Reload: the renderer and appearance are remembered. Try Reduce motion: On.
 8. Suspend a run in Redux (pause menu), reload, Resume suspended run: the paused frame shows Redux exactly.
 9. Optional: Controls → rebind Toggle Classic / Redux; Restore display defaults; Original look.
+10. Safari only (pre-existing, not M6B): with the mouse captured in play, press Escape once. Does the game pause (options window up)? Automation could not tell.
 
 ## Accessing the candidate
 

@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// M6B evidence from the built game page (dist/index.html), in headless Google Chrome. The page's own
+// shell, game and display are used: the shell is paused (so its loop takes no steps) and this script
+// steps the real game through the display's own watcher, one game step per frame, with a fixed seed
+// and a scripted pilot. Every renderer therefore sees exactly the same game, frame for frame, and the
+// Classic / Spectral / Glass / Rails pictures of a moment are the same moment.
+// Needs Playwright (not a project dependency) and ffmpeg on the PATH for the recordings.
+//   stills <dir>     Classic / A / B / C pictures of each moment (play, ship lost, fly-through, stars,
+//                    arrival, title, demo, level select, game over) and a contact sheet
+//   motion <dir>     MP4: each appearance (20 s around the level-1 fly-through), a 2x2 comparison, and
+//                    a live-switching reel (R every 2.5 s)
+//   settings <dir>   page screenshots of the shared settings (main menu and pause menu)
+// Usage: NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs <mode> <dir>
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const [mode, out] = process.argv.slice(2);
+if (!['stills', 'motion', 'settings'].includes(mode) || !out) { console.error('usage: m6b-capture.mjs stills|motion|settings <dir>'); process.exit(2); }
+mkdirSync(out, { recursive: true });
+const page0 = 'file://' + fileURLToPath(new URL('../dist/index.html', import.meta.url)).split('/').map(encodeURIComponent).join('/');
+export const LOOKS = [['classic', 'Classic'], ['A', 'Spectral'], ['B', 'Glass'], ['C', 'Rails']];
+const SEED = 12345, W = 800, H = 600;
+
+const browser = await chromium.launch({ channel: 'chrome' });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+
+// In-page helpers: a deterministic driver over the real shell objects.
+async function install() {
+  await page.evaluate(({ W, H }) => {
+    const a = window.__arashi;
+    const off = document.createElement('canvas'); off.width = W; off.height = H;
+    const input = (o = {}) => ({ mx: 0, my: 0, wheel: 0, left: false, right: false, fire: false, button: false, buttonDown: false, zap: false, ...o });
+    // The smoke test's pilot: turn towards the nearest active Flipper, fire two steps in three.
+    function pilot(g, t, fire = true) {
+      let best = null; for (const f of g.flippers) if (f.state === 2 && (!best || f.levelF < best.levelF)) best = f;
+      let d = 0;
+      if (best && g.phase === 'play') { const n = g.grid.numsegs; d = best.lane - g.hero.lane; if (d > n / 2) d -= n; if (d < -n / 2) d += n; }
+      return input({ right: d > 0, left: d < 0, fire: fire && t % 3 !== 1 });
+    }
+    window.__cap = {
+      off, input, pilot,
+      step(i) { const s = a.screen; return a.display.track(s, () => s.step(i)); },
+      // Draw the current screen as one renderer (classic, A, B, C) into the offscreen canvas.
+      draw(look, advanced = true) {
+        const s = a.screen, o = off.getContext('2d');
+        a.display.draw(o, s, { as: look === 'classic' ? 'classic' : 'redux', appearance: look === 'classic' ? undefined : look, overlay: s && s.constructor.name === 'TitleSequence' ? a.brand.lines : null, advanced });
+        return off.toDataURL('image/png');
+      },
+    };
+  }, { W, H });
+}
+const savePng = (file, dataUrl) => writeFileSync(file, Buffer.from(dataUrl.split(',')[1], 'base64'));
+const state = () => page.evaluate(() => { const a = window.__arashi, g = a.game, s = a.screen; return { kind: s && s.constructor.name, mode: a.mode, demo: !!(s && s.demo), phase: g && g.phase, lives: g && g.hero.lives, level: g && g.level.lvNumber, heroState: g && g.hero.state, frame: g && g.frameCounter, stars: !!(a.display.studyTrace && a.display.studyTrace.starfields.length), fields: !!(a.display.studyTrace && a.display.studyTrace.fields.length) }; });
+
+// A review start (level 1, fixed seed), paused at once: the shell will not step it.
+async function reviewGame(level = 1) {
+  await page.goto(`${page0}?level=${level}&seed=${SEED}`);
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${page0}?level=${level}&seed=${SEED}`);
+  await page.click('#primary');
+  await page.waitForFunction(() => window.__arashi.game);
+  await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
+  await install();
+}
+
+// The game's moments, found by running the pilot: first kill, a lost ship, the fly-through, stars, arrival.
+async function gameMoments(dir) {
+  await reviewGame(1);
+  const moments = [];
+  const want = { play: false, death: false, fly: false, stars: false, arrival: false };
+  let lives = null, flyAt = null, starsAt = null;
+  for (let t = 0; t < 4000 && Object.values(want).some((v) => !v); t++) {
+    // After the first fly-through the pilot holds fire back for a while so the next level costs a ship.
+    const holdFire = flyAt !== null && t > flyAt + 200 && !want.death;
+    await page.evaluate(([t, f]) => { const c = window.__cap, g = window.__arashi.game; c.step(c.pilot(g, t, f)); }, [t, !holdFire]);
+    const s = await state();
+    let name = null;
+    if (!want.play && s.phase === 'play' && t > 160) { want.play = true; name = 'play'; }
+    // The ship breaking up: HeroCracking (3), HeroDisintegrating (4) or, after a Flipper drags it down,
+    // HeroPostMortem (5) (game.mjs hero states).
+    else if (!want.death && s.phase === 'play' && (s.heroState === 3 || s.heroState === 4 || s.heroState === 5)) { want.death = true; name = 'ship-lost'; }
+    else if (!want.fly && s.phase === 'fly' && s.fields) { if (flyAt === null) flyAt = t; if (t >= flyAt + 6) { want.fly = true; name = 'fly-through'; } }
+    else if (!want.stars && want.fly && s.stars && s.phase !== 'fly') { starsAt ??= t; if (t >= starsAt + 24) { want.stars = true; name = 'stars'; } }
+    else if (!want.arrival && want.stars && s.phase === 'intro' && s.fields) { want.arrival = true; name = 'arrival'; }
+    lives = s.lives;
+    if (s.phase === 'over') break;
+    if (name) {
+      // The ship-lost picture: a few steps into the break-up, when the debris is out.
+      if (name === 'ship-lost') for (let k = 0; k < 3; k++) await page.evaluate((k) => { const c = window.__cap; c.step(c.input()); }, k);
+      moments.push(name);
+      for (const [look] of LOOKS) savePng(`${dir}/${name}-${look}.png`, await page.evaluate((l) => window.__cap.draw(l), look));
+      console.log('moment', name, 'at step', t, JSON.stringify(s));
+    }
+  }
+  return moments;
+}
+
+// The screens around the game: the title (logo and mark), a demo, the level select and game over.
+async function shellMoments(dir) {
+  const moments = [];
+  await page.goto(page0);
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(page0);
+  await page.click('#primary');
+  await page.waitForFunction(() => window.__arashi.screen && window.__arashi.screen.constructor.name === 'TitleSequence');
+  await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
+  await install();
+  for (let t = 0; t < 140; t++) await page.evaluate(() => { const c = window.__cap; c.step({}); window.__arashi.brand.step(window.__arashi.screen); });
+  moments.push('title');
+  for (const [look] of LOOKS) savePng(`${dir}/title-${look}.png`, await page.evaluate((l) => window.__cap.draw(l), look));
+  for (let t = 0; t < 3000 && !(await state()).demo; t++) await page.evaluate(() => { window.__cap.step({}); window.__arashi.brand.step(null); });
+  for (let t = 0; t < 120; t++) await page.evaluate(() => window.__cap.step({}));
+  moments.push('demo');
+  for (const [look] of LOOKS) savePng(`${dir}/demo-${look}.png`, await page.evaluate((l) => window.__cap.draw(l), look));
+  // Level select and game over through the shell itself (real time), then paused for the pictures.
+  await page.click('#primary');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__arashi.screen.constructor.name === 'LevelSelect', null, { timeout: 30000 });
+  await page.waitForTimeout(900);
+  await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
+  moments.push('level-select');
+  for (const [look] of LOOKS) savePng(`${dir}/level-select-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, false), look));
+  await page.click('#primary');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__arashi.game);
+  await page.evaluate(() => { window.__arashi.game.hero.score = 52000; window.__arashi.pause('Evidence capture.', 'user'); });
+  await page.click('#end-game');
+  await page.waitForFunction(() => window.__arashi.screen.constructor.name === 'GameOver' && window.__arashi.screen.stage === 'initials', null, { timeout: 40000 });
+  await page.waitForTimeout(600);
+  await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
+  moments.push('game-over');
+  for (const [look] of LOOKS) savePng(`${dir}/game-over-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, false), look));
+  return moments;
+}
+
+// A contact sheet: one row per moment, Classic and the three appearances across.
+async function sheet(dir, moments, file) {
+  const cell = 320, gap = 6, label = 22;
+  const imgs = {};
+  for (const m of moments) for (const [look] of LOOKS) imgs[`${m}-${look}`] = 'data:image/png;base64,' + require('node:fs').readFileSync(`${dir}/${m}-${look}.png`).toString('base64');
+  const url = await page.evaluate(async ({ moments, imgs, looks, cell, gap, label }) => {
+    const c = document.createElement('canvas'), h = cell * 0.75;
+    c.width = 150 + looks.length * (cell + gap); c.height = label + moments.length * (h + gap);
+    const g = c.getContext('2d'); g.fillStyle = '#0b0d12'; g.fillRect(0, 0, c.width, c.height);
+    g.font = '15px Menlo, monospace'; g.fillStyle = '#e6e8ee';
+    looks.forEach(([, name], i) => g.fillText(name, 150 + i * (cell + gap) + 6, 16));
+    for (let r = 0; r < moments.length; r++) {
+      g.fillStyle = '#9aa3b5'; g.fillText(moments[r], 8, label + r * (h + gap) + h / 2);
+      for (let i = 0; i < looks.length; i++) {
+        const im = new Image(); im.src = imgs[`${moments[r]}-${looks[i][0]}`]; await im.decode();
+        g.drawImage(im, 150 + i * (cell + gap), label + r * (h + gap), cell, h);
+      }
+    }
+    return c.toDataURL('image/png');
+  }, { moments, imgs, looks: LOOKS, cell, gap, label });
+  savePng(file, url);
+}
+
+function ffmpeg(args) {
+  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' });
+  if (r.status !== 0) throw Error('ffmpeg failed: ' + args.join(' '));
+}
+
+// Frame-synchronous recordings around the first fly-through: the same steps drawn by each renderer.
+async function motion(dir) {
+  // A dry run finds the first fly-through, then the recording covers 260 steps before it and 140 after.
+  await reviewGame(1);
+  let flyAt = null;
+  for (let t = 0; t < 4000 && flyAt === null; t++) {
+    await page.evaluate((t) => { const c = window.__cap; c.step(c.pilot(window.__arashi.game, t)); }, t);
+    if ((await state()).phase === 'fly') flyAt = t;
+  }
+  if (flyAt === null) throw Error('no fly-through');
+  const from = Math.max(0, flyAt - 260), to = flyAt + 140;
+  await reviewGame(1);
+  const frames = `${dir}/.frames`;
+  rmSync(frames, { recursive: true, force: true });
+  for (const [look] of LOOKS) mkdirSync(`${frames}/${look}`, { recursive: true });
+  mkdirSync(`${frames}/switch`, { recursive: true });
+  const switchOrder = ['classic', 'A', 'B', 'C'];
+  for (let t = 0; t < to; t++) {
+    await page.evaluate((t) => { const c = window.__cap; c.step(c.pilot(window.__arashi.game, t)); }, t);
+    if (t < from) continue;
+    const n = String(t - from).padStart(4, '0');
+    for (const [look] of LOOKS) savePng(`${frames}/${look}/${n}.png`, await page.evaluate((l) => window.__cap.draw(l), look));
+    // The switching reel: the renderer changes every 50 steps (2.5 s), as R would change it.
+    const shown = switchOrder[Math.floor((t - from) / 50) % switchOrder.length];
+    savePng(`${frames}/switch/${n}.png`, await page.evaluate((l) => window.__cap.draw(l), shown));
+  }
+  const rate = '20.05';                               // the game's step rate: one drawing per step
+  for (const [look, name] of LOOKS) ffmpeg(['-framerate', rate, '-i', `${frames}/${look}/%04d.png`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '24', '-preset', 'slow', `${dir}/m6b-${look}-${name.toLowerCase()}.mp4`]);
+  ffmpeg(['-framerate', rate, '-i', `${frames}/classic/%04d.png`, '-framerate', rate, '-i', `${frames}/A/%04d.png`, '-framerate', rate, '-i', `${frames}/B/%04d.png`, '-framerate', rate, '-i', `${frames}/C/%04d.png`,
+    '-filter_complex', '[0][1]hstack[t];[2][3]hstack[b];[t][b]vstack,scale=1200:900', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '25', '-preset', 'slow', `${dir}/m6b-compare-2x2.mp4`]);
+  ffmpeg(['-framerate', rate, '-i', `${frames}/switch/%04d.png`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '24', '-preset', 'slow', `${dir}/m6b-live-switch.mp4`]);
+  rmSync(frames, { recursive: true, force: true });
+  console.log('recorded steps', from, 'to', to, '(fly-through at', flyAt + ')');
+}
+
+async function settingsShots(dir) {
+  await page.goto(page0);
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(page0);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('display-options').scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: `${dir}/settings-main-menu.png` });
+  await page.locator('#display-options').screenshot({ path: `${dir}/settings-display-section.png` });
+  await page.goto(`${page0}?level=8&seed=108`);
+  await page.click('#primary');
+  await page.waitForFunction(() => window.__arashi.game && window.__arashi.game.phase === 'play', null, { timeout: 30000 });
+  await page.waitForTimeout(2500);
+  await page.keyboard.press('Escape');
+  await page.selectOption('#appearance', 'B');
+  await page.selectOption('#redux-background', 'stars');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.getElementById('display-options').scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: `${dir}/settings-pause-menu.png` });
+}
+
+if (mode === 'stills') {
+  const moments = [...await gameMoments(out), ...await shellMoments(out)];
+  await sheet(out, moments, `${out}/m6b-sheet.png`);
+  console.log('moments:', moments.join(', '));
+} else if (mode === 'motion') await motion(out);
+else await settingsShots(out);
+await browser.close();
+if (errors.length) { console.error('page errors:', errors); process.exit(1); }
