@@ -34,11 +34,12 @@ export function keyRoute(ev, ctx) {
   if (ctx.resumePending && ev.code === 'Escape') return ev.repeat ? { route: 'ignore', prevent: true } : { route: 'stay-paused', prevent: true };
   if (Object.hasOwn(VOLUME_STEP, ev.key) && !ev.inField) return { route: 'volume', dir: VOLUME_STEP[ev.key], prevent: true };
   const typing = ctx.screen === 'gameover' && ctx.active;
+  // Off the game, the arrows and Enter keep working the screen even if Pause or the renderer toggle is
+  // bound to one of them (Escape always pauses, below). In play every bound key does its action.
+  if ((ctx.bound === 'pause' || ctx.bound === 'toggleRenderer') && ctx.screen !== 'game' && MENU_PRIMARY_KEYS.includes(ev.code)) ctx = { ...ctx, bound: null };
   // A held Escape or pause key acts once: each pause needs a fresh press (M6B, PMO review).
   if (ev.code === 'Escape' || (ctx.bound === 'pause' && !typing)) return !ctx.active ? { route: 'ignore', prevent: false } : ev.repeat ? { route: 'ignore', prevent: true } : { route: 'pause', prevent: true };
   if (!ctx.active) return { route: 'ignore', prevent: false };
-  // Off the game, the arrows, Enter and Escape keep working the screen even if the toggle is bound to one.
-  if (ctx.bound === 'toggleRenderer' && ctx.screen !== 'game' && MENU_PRIMARY_KEYS.includes(ev.code)) ctx = { ...ctx, bound: null };
   if (ctx.bound === 'toggleRenderer' && !typing) return ev.repeat ? { route: 'ignore', prevent: true } : { route: 'toggle-renderer', prevent: true };
   if (ctx.screen === 'game') return { route: 'game', prevent: !!ctx.bound };
   if (ctx.screen === 'gameover') return { route: 'type', prevent: true };

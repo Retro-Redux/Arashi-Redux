@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The main menu (M6B, owner direction 2026-12-19): the game opens here instead of the original's
 // start-up options dialog and title loop. The original ARASHI logo sweeps in (logo.mjs, as on the
-// title), stays, and the Redux mark follows about a second after the sweep has finished, so the name
+// title), stays, and the Redux mark follows about half a second after the sweep has finished (owner:
+// a little sooner than the first second), so the name
 // has landed first. The menu rows are drawn below it by the page (shell/pausemenu.mjs layout).
 // After 10 seconds without a choice a recorded demo plays (the original's four demos, chosen as the
 // title loop chooses them); any click, key or button ends it and the menu returns. A finished demo
@@ -18,7 +19,7 @@ import { titlePalette } from './title.mjs';
 import { parseCall } from '../audio/sounds.mjs';
 
 export const MENU_IDLE_STEPS = 200;              // 10 s at the title's 20.05 steps a second
-export const REDUX_DELAY_STEPS = 20;             // about 1 s after the logo has finished
+export const REDUX_DELAY_STEPS = 10;             // about 0.5 s after the logo has finished
 export const LOGO_LIFT = 90;                     // the logo and mark sit higher, the rows below them
 const LOGO_SOLID = 2;                            // LogoSweep segment state
 

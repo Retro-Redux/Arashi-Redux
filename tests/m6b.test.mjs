@@ -320,7 +320,7 @@ test('M6B pause menu drawing: over the paused frame in Classic or the appearance
 test('M6B main menu: logo sweep, REDUX a second after it, demo after 10 idle seconds, any input ends it', async () => {
   const { MainMenu, MENU_IDLE_STEPS, REDUX_DELAY_STEPS, LOGO_LIFT } = await import('../src/shell/mainmenu.mjs');
   const { TitleBrand } = await import('../src/shell/brand.mjs');
-  assert.deepEqual([MENU_IDLE_STEPS, REDUX_DELAY_STEPS], [200, 20], '10 s and 1 s at 20.05 steps a second');
+  assert.deepEqual([MENU_IDLE_STEPS, REDUX_DELAY_STEPS], [200, 10], '10 s and 0.5 s at 20.05 steps a second');
   const m = new MainMenu(data, { rngSeed: 5 }), brand = new TitleBrand('outline');
   let t = 0, sweptAt = null, markAt = null;
   for (; t < 400 && markAt === null; t++) {
@@ -332,7 +332,7 @@ test('M6B main menu: logo sweep, REDUX a second after it, demo after 10 idle sec
   assert.equal(m.events[0] === undefined || m.events[0] === 'Blast', true);
   assert.ok(sweptAt > 50, 'the original sweep runs first (' + sweptAt + ' steps)');
   // The mark is due 20 steps after the sweep; its own left-to-right reveal starts at REDUX's left edge.
-  assert.ok(markAt - sweptAt >= REDUX_DELAY_STEPS && markAt - sweptAt <= REDUX_DELAY_STEPS + 6, 'REDUX appears about one second after ARASHI is complete (' + (markAt - sweptAt) + ' steps)');
+  assert.ok(markAt - sweptAt >= REDUX_DELAY_STEPS && markAt - sweptAt <= REDUX_DELAY_STEPS + 6, 'REDUX appears about half a second after ARASHI is complete (' + (markAt - sweptAt) + ' steps)');
   let lines = 0; for (let i = 0; i < 30; i++) { m.step(); brand.step(m.brandSource); lines = brand.lines.length; }
   assert.ok(lines > 40 && m.dl.lines.length > 100, 'logo and mark stay up');
   // Idle: the demo starts after 10 s without input; input before that restarts the count.
@@ -435,7 +435,14 @@ test('High Scores: Arcade and Practice, all 50 ranks, scrolling clamps, switchin
   assert.ok(words(b).includes('777') && words(b).includes('LAST') && words(b).includes('50'), 'rank 50 shown');
   b.switchTable(-1);
   assert.equal(b.table, 'arcade');
-  assert.match(b.describe(), /^High scores, Arcade: ranks 1 to 13 of 50\.$/);
+  // A screen reader hears every entry shown on opening, switching or jumping, and the new entry on a step.
+  const page = b.describe();
+  assert.match(page, /^High scores, Arcade: ranks 1 to 13 of 50\. 1: 123456, RBC; 2: 30000, no name; .*; 13: 20000, no name\.$/);
+  assert.equal(page.split('; ').length, 13, 'all thirteen entries');
+  b.scroll(1);
+  assert.equal(b.describeStep(1), '14: 20000, no name. Ranks 2 to 14 of 50.');
+  assert.equal(b.describeStep(-1), '2: 30000, no name. Ranks 2 to 14 of 50.');
+  b.scroll(-1);
   for (const [role, l] of Object.entries(b.lines())) for (let i = 0; i < l.length; i += 2) assert.ok(l[i] >= 0 && l[i] <= 640 && l[i + 1] >= 0 && l[i + 1] <= 480, role + ' inside the frame');
   const h = b.layout().header, mid = (h.y0 + h.y1) / 2;
   assert.equal(b.hit((h.left[0] + h.left[1]) / 2, mid), 'left');
@@ -480,4 +487,17 @@ test('PMO finding 4: the main menu never counts towards a demo while the page is
   let n = 0;
   while (!m.demo) { m.step(); n++; }
   assert.equal(n, MENU_IDLE_STEPS, 'back in the foreground: a full 10 s countdown from zero');
+});
+
+test('release cleanup: Pause or the toggle bound to an arrow or Enter never takes over the level select', () => {
+  const k = (code) => ({ code, key: code, repeat: false });
+  const select = { capturing: false, resumePending: false, screen: 'select', active: true, reverseKeys: false };
+  for (const bound of ['pause', 'toggleRenderer']) {
+    assert.deepEqual(keyRoute(k('ArrowRight'), { ...select, bound }), { route: 'scroll', dir: 1, prevent: true }, bound + ' on ArrowRight: the level select still scrolls');
+    assert.deepEqual(keyRoute(k('ArrowLeft'), { ...select, bound }), { route: 'scroll', dir: -1, prevent: true });
+    assert.equal(keyRoute(k('Enter'), { ...select, bound }).route, 'quit', bound + ' on Enter: still goes back');
+    assert.equal(keyRoute(k('ArrowRight'), { ...select, screen: 'game', bound }).route, bound === 'pause' ? 'pause' : 'toggle-renderer', 'in play the bound arrow does its action');
+  }
+  assert.equal(keyRoute(k('KeyO'), { ...select, bound: 'pause' }).route, 'pause', 'a non-menu key bound to Pause pauses the level select');
+  assert.equal(keyRoute(k('Escape'), { ...select, bound: null }).route, 'pause', 'Escape always pauses it');
 });

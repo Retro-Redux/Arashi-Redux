@@ -36,8 +36,20 @@ export class ScoreBoard {
     this.first = 1;
   }
 
-  // For a screen reader.
-  describe() { return `High scores, ${this.label === 'ARCADE' ? 'Arcade' : 'Practice'}: ranks ${this.first} to ${this.last} of ${this.ranks}.`; }
+  // For a screen reader. describe(): the table, the range, then every entry shown (rank, score, name),
+  // for opening, switching and jumping. describeStep(dir): after a scroll by one, just the entry that
+  // came into view and the range.
+  entryText(r) {
+    const e = (this.tables[this.table] || [])[r], name = e ? e.name.trim().replace(/^-+$/, '') : '';
+    return `${r}: ${e ? e.score : 0}, ${name || 'no name'}`;
+  }
+  get tableName() { return this.label === 'ARCADE' ? 'Arcade' : 'Practice'; }
+  describe() {
+    const entries = [];
+    for (let r = this.first; r <= this.last; r++) entries.push(this.entryText(r));
+    return `High scores, ${this.tableName}: ranks ${this.first} to ${this.last} of ${this.ranks}. ` + entries.join('; ') + '.';
+  }
+  describeStep(dir) { return `${this.entryText(dir < 0 ? this.first : this.last)}. Ranks ${this.first} to ${this.last} of ${this.ranks}.`; }
 
   // Layout in the 640 x 480 frame: { texts: [{ text, x, y, scale, role }], header: { left: [x0, x1], right: [x0, x1], y0, y1 } }.
   layout() {

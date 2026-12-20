@@ -289,7 +289,7 @@ export function startApp(data, win = window, soundPack = null) {
       if (focused && !suspendBusy && Object.values(p).some(Boolean)) {
         if (screen.demo) mainWake();
         else if (screen.view === 'scores') {
-          if (p.up) scoresDo(() => scoreBoard.scroll(-1)); if (p.down) scoresDo(() => scoreBoard.scroll(1));
+          if (p.up) scoresDo(() => scoreBoard.scroll(-1), -1); if (p.down) scoresDo(() => scoreBoard.scroll(1), 1);
           if (p.left) scoresDo(() => scoreBoard.switchTable(-1)); if (p.right) scoresDo(() => scoreBoard.switchTable(1));
           if (p.back) closeScores(); else screen.wake();
         } else {
@@ -772,7 +772,8 @@ export function startApp(data, win = window, soundPack = null) {
     if (screen instanceof MainMenu) { if (screen.view === 'menu') menuLive.textContent = mainMenu.describe(); draw(); }
   }
   function mainKey(e) {
-    if (e.key === 'Meta' || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt') return;
+    // Ctrl, Alt and Cmd alone do nothing here (they cannot be bound); Shift can be, so it goes on.
+    if (e.key === 'Meta' || e.key === 'Control' || e.key === 'Alt') return;
     const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code));
     if (r.action === 'browser') return;                      // browser shortcuts first
     unlockAudio();
@@ -806,7 +807,16 @@ export function startApp(data, win = window, soundPack = null) {
     menuLive.textContent = 'Main menu. ' + mainMenu.describe();
     draw();
   }
-  function scoresDo(fn) { screen.wake(); fn(); if (screen instanceof MainMenu && screen.view === 'scores') { menuLive.textContent = scoreBoard.describe(); draw(); } }
+  // step: -1 / 1 for a scroll by one (announce the entry that came into view), else the whole page.
+  function scoresDo(fn, step = 0) {
+    screen.wake();
+    const moved = fn();
+    if (!(screen instanceof MainMenu) || screen.view !== 'scores') return;
+    if (!step) menuLive.textContent = scoreBoard.describe();
+    else if (moved) menuLive.textContent = scoreBoard.describeStep(step);
+    else menuLive.textContent = step < 0 ? 'Top of the table. ' + scoreBoard.describeStep(-1) : 'End of the table. ' + scoreBoard.describeStep(1);
+    draw();
+  }
   function scoresKey(e, r) {
     let a = r.action;
     if (a === 'other') {
@@ -816,8 +826,8 @@ export function startApp(data, win = window, soundPack = null) {
     }
     if (r.prevent || a === 'back') e.preventDefault();
     switch (a) {
-      case 'up': scoresDo(() => scoreBoard.scroll(-1)); break;
-      case 'down': scoresDo(() => scoreBoard.scroll(1)); break;
+      case 'up': scoresDo(() => scoreBoard.scroll(-1), -1); break;
+      case 'down': scoresDo(() => scoreBoard.scroll(1), 1); break;
       case 'left': scoresDo(() => scoreBoard.switchTable(-1)); break;
       case 'right': scoresDo(() => scoreBoard.switchTable(1)); break;
       case 'back': closeScores(); break;
@@ -1215,7 +1225,7 @@ export function startApp(data, win = window, soundPack = null) {
     if (menuOpen) { e.preventDefault(); if (e.deltaY) menuDo(() => menu.move(Math.sign(e.deltaY))); return; }
     if (screen instanceof MainMenu && !paused && overlay.hidden) {
       e.preventDefault();
-      if (e.deltaY && screen.view === 'scores' && !screen.demo) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)));
+      if (e.deltaY && screen.view === 'scores' && !screen.demo) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)), Math.sign(e.deltaY));
       else if (e.deltaY) mainDo(() => mainMenu.move(Math.sign(e.deltaY)));
       return;
     }

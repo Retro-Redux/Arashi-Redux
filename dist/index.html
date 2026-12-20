@@ -7073,7 +7073,8 @@ function centred(text, scale) { return Math.max(4, 320 - (text.length * (scale *
 // SPDX-License-Identifier: GPL-2.0-only
 // The main menu (M6B, owner direction 2026-12-19): the game opens here instead of the original's
 // start-up options dialog and title loop. The original ARASHI logo sweeps in (logo.mjs, as on the
-// title), stays, and the Redux mark follows about a second after the sweep has finished, so the name
+// title), stays, and the Redux mark follows about half a second after the sweep has finished (owner:
+// a little sooner than the first second), so the name
 // has landed first. The menu rows are drawn below it by the page (shell/pausemenu.mjs layout).
 // After 10 seconds without a choice a recorded demo plays (the original's four demos, chosen as the
 // title loop chooses them); any click, key or button ends it and the menu returns. A finished demo
@@ -7090,7 +7091,7 @@ function centred(text, scale) { return Math.max(4, 320 - (text.length * (scale *
 
 
 const MENU_IDLE_STEPS = 200;              // 10 s at the title's 20.05 steps a second
-const REDUX_DELAY_STEPS = 20;             // about 1 s after the logo has finished
+const REDUX_DELAY_STEPS = 10;             // about 0.5 s after the logo has finished
 const LOGO_LIFT = 90;                     // the logo and mark sit higher, the rows below them
 const LOGO_SOLID = 2;                            // LogoSweep segment state
 
@@ -7227,8 +7228,20 @@ class ScoreBoard {
     this.first = 1;
   }
 
-  // For a screen reader.
-  describe() { return `High scores, ${this.label === 'ARCADE' ? 'Arcade' : 'Practice'}: ranks ${this.first} to ${this.last} of ${this.ranks}.`; }
+  // For a screen reader. describe(): the table, the range, then every entry shown (rank, score, name),
+  // for opening, switching and jumping. describeStep(dir): after a scroll by one, just the entry that
+  // came into view and the range.
+  entryText(r) {
+    const e = (this.tables[this.table] || [])[r], name = e ? e.name.trim().replace(/^-+$/, '') : '';
+    return `${r}: ${e ? e.score : 0}, ${name || 'no name'}`;
+  }
+  get tableName() { return this.label === 'ARCADE' ? 'Arcade' : 'Practice'; }
+  describe() {
+    const entries = [];
+    for (let r = this.first; r <= this.last; r++) entries.push(this.entryText(r));
+    return `High scores, ${this.tableName}: ranks ${this.first} to ${this.last} of ${this.ranks}. ` + entries.join('; ') + '.';
+  }
+  describeStep(dir) { return `${this.entryText(dir < 0 ? this.first : this.last)}. Ranks ${this.first} to ${this.last} of ${this.ranks}.`; }
 
   // Layout in the 640 x 480 frame: { texts: [{ text, x, y, scale, role }], header: { left: [x0, x1], right: [x0, x1], y0, y1 } }.
   layout() {
@@ -7789,11 +7802,12 @@ function keyRoute(ev, ctx) {
   if (ctx.resumePending && ev.code === 'Escape') return ev.repeat ? { route: 'ignore', prevent: true } : { route: 'stay-paused', prevent: true };
   if (Object.hasOwn(VOLUME_STEP, ev.key) && !ev.inField) return { route: 'volume', dir: VOLUME_STEP[ev.key], prevent: true };
   const typing = ctx.screen === 'gameover' && ctx.active;
+  // Off the game, the arrows and Enter keep working the screen even if Pause or the renderer toggle is
+  // bound to one of them (Escape always pauses, below). In play every bound key does its action.
+  if ((ctx.bound === 'pause' || ctx.bound === 'toggleRenderer') && ctx.screen !== 'game' && MENU_PRIMARY_KEYS.includes(ev.code)) ctx = { ...ctx, bound: null };
   // A held Escape or pause key acts once: each pause needs a fresh press (M6B, PMO review).
   if (ev.code === 'Escape' || (ctx.bound === 'pause' && !typing)) return !ctx.active ? { route: 'ignore', prevent: false } : ev.repeat ? { route: 'ignore', prevent: true } : { route: 'pause', prevent: true };
   if (!ctx.active) return { route: 'ignore', prevent: false };
-  // Off the game, the arrows, Enter and Escape keep working the screen even if the toggle is bound to one.
-  if (ctx.bound === 'toggleRenderer' && ctx.screen !== 'game' && MENU_PRIMARY_KEYS.includes(ev.code)) ctx = { ...ctx, bound: null };
   if (ctx.bound === 'toggleRenderer' && !typing) return ev.repeat ? { route: 'ignore', prevent: true } : { route: 'toggle-renderer', prevent: true };
   if (ctx.screen === 'game') return { route: 'game', prevent: !!ctx.bound };
   if (ctx.screen === 'gameover') return { route: 'type', prevent: true };
@@ -9189,7 +9203,7 @@ function startApp(data, win = window, soundPack = null) {
       if (focused && !suspendBusy && Object.values(p).some(Boolean)) {
         if (screen.demo) mainWake();
         else if (screen.view === 'scores') {
-          if (p.up) scoresDo(() => scoreBoard.scroll(-1)); if (p.down) scoresDo(() => scoreBoard.scroll(1));
+          if (p.up) scoresDo(() => scoreBoard.scroll(-1), -1); if (p.down) scoresDo(() => scoreBoard.scroll(1), 1);
           if (p.left) scoresDo(() => scoreBoard.switchTable(-1)); if (p.right) scoresDo(() => scoreBoard.switchTable(1));
           if (p.back) closeScores(); else screen.wake();
         } else {
@@ -9672,7 +9686,8 @@ function startApp(data, win = window, soundPack = null) {
     if (screen instanceof MainMenu) { if (screen.view === 'menu') menuLive.textContent = mainMenu.describe(); draw(); }
   }
   function mainKey(e) {
-    if (e.key === 'Meta' || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt') return;
+    // Ctrl, Alt and Cmd alone do nothing here (they cannot be bound); Shift can be, so it goes on.
+    if (e.key === 'Meta' || e.key === 'Control' || e.key === 'Alt') return;
     const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code));
     if (r.action === 'browser') return;                      // browser shortcuts first
     unlockAudio();
@@ -9706,7 +9721,16 @@ function startApp(data, win = window, soundPack = null) {
     menuLive.textContent = 'Main menu. ' + mainMenu.describe();
     draw();
   }
-  function scoresDo(fn) { screen.wake(); fn(); if (screen instanceof MainMenu && screen.view === 'scores') { menuLive.textContent = scoreBoard.describe(); draw(); } }
+  // step: -1 / 1 for a scroll by one (announce the entry that came into view), else the whole page.
+  function scoresDo(fn, step = 0) {
+    screen.wake();
+    const moved = fn();
+    if (!(screen instanceof MainMenu) || screen.view !== 'scores') return;
+    if (!step) menuLive.textContent = scoreBoard.describe();
+    else if (moved) menuLive.textContent = scoreBoard.describeStep(step);
+    else menuLive.textContent = step < 0 ? 'Top of the table. ' + scoreBoard.describeStep(-1) : 'End of the table. ' + scoreBoard.describeStep(1);
+    draw();
+  }
   function scoresKey(e, r) {
     let a = r.action;
     if (a === 'other') {
@@ -9716,8 +9740,8 @@ function startApp(data, win = window, soundPack = null) {
     }
     if (r.prevent || a === 'back') e.preventDefault();
     switch (a) {
-      case 'up': scoresDo(() => scoreBoard.scroll(-1)); break;
-      case 'down': scoresDo(() => scoreBoard.scroll(1)); break;
+      case 'up': scoresDo(() => scoreBoard.scroll(-1), -1); break;
+      case 'down': scoresDo(() => scoreBoard.scroll(1), 1); break;
       case 'left': scoresDo(() => scoreBoard.switchTable(-1)); break;
       case 'right': scoresDo(() => scoreBoard.switchTable(1)); break;
       case 'back': closeScores(); break;
@@ -10115,7 +10139,7 @@ function startApp(data, win = window, soundPack = null) {
     if (menuOpen) { e.preventDefault(); if (e.deltaY) menuDo(() => menu.move(Math.sign(e.deltaY))); return; }
     if (screen instanceof MainMenu && !paused && overlay.hidden) {
       e.preventDefault();
-      if (e.deltaY && screen.view === 'scores' && !screen.demo) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)));
+      if (e.deltaY && screen.view === 'scores' && !screen.demo) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)), Math.sign(e.deltaY));
       else if (e.deltaY) mainDo(() => mainMenu.move(Math.sign(e.deltaY)));
       return;
     }

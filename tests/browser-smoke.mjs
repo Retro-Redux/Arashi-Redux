@@ -547,7 +547,7 @@ const sweptAt = Date.now();
 ok(await page.evaluate(() => window.__arashi.brand.lines.length === 0), 'REDUX waits while ARASHI lands');
 for (let i = 0; i < 400 && !(await page.evaluate(() => window.__arashi.brand.lines.length > 0)); i++) await page.waitForTimeout(25);
 const markDelay = Date.now() - sweptAt;
-ok(await page.evaluate(() => window.__arashi.brand.kind === 'outline' && window.__arashi.brand.lines.length > 0) && markDelay >= 700 && markDelay < 2500, 'title B appears about a second after the logo (' + markDelay + ' ms), with the Classic renderer');
+ok(await page.evaluate(() => window.__arashi.brand.kind === 'outline' && window.__arashi.brand.lines.length > 0) && markDelay >= 250 && markDelay < 1800, 'title B appears about half a second after the logo (' + markDelay + ' ms), with the Classic renderer');
 await page.waitForTimeout(1200);                // let the mark finish its reveal
 await shot('30-title-B-default-classic');
 await page.waitForTimeout(2000);
@@ -586,8 +586,10 @@ const hs0 = await page.evaluate(() => ({ ...window.__arashi.mainMenu, mark: wind
 ok(hs0.view === 'scores' && hs0.table === (hs0.mode ? 'practice' : 'arcade') && hs0.first === 1 && hs0.mark === 0 && /High scores, (Arcade|Practice): ranks 1 to 13 of 50/.test(hs0.live), 'High Scores: the current mode\'s table, ranks 1 to 13 of 50, announced (' + JSON.stringify(hs0) + ')');
 if (hs0.table === 'practice') await page.keyboard.press('ArrowLeft');
 await shot('71-high-scores');
-await page.keyboard.press('ArrowDown'); await page.keyboard.press('PageDown');
-ok((await sc()).first === 14, 'down one, then a page');
+await page.keyboard.press('ArrowDown');
+ok(/^14: \d+, .+\. Ranks 2 to 14 of 50\.$/.test(await page.textContent('#menu-live')), 'a scroll by one announces the entry that came into view (' + await page.textContent('#menu-live') + ')');
+await page.keyboard.press('PageDown');
+ok((await sc()).first === 14 && (await page.textContent('#menu-live')).split('; ').length === 13, 'down one, then a page: the whole page announced, score and name for each rank');
 await page.keyboard.press('End');
 ok((await sc()).first === 38, 'End: ranks 38 to 50');
 const sp = await mainPoint(3);
@@ -615,6 +617,37 @@ await padPress(1);
 ok(await page.evaluate(() => window.__arashi.mainMenu.view === 'menu'), 'gamepad B goes back');
 await page.evaluate(() => { window.__fakePad = null; });
 ok(await page.evaluate(() => localStorage.getItem('arashi-redux.records.v1')) === recordsBefore, 'viewing the scores changed nothing stored');
+// Release cleanup: Shift can be bound to the renderer toggle, and then works on the main menu too.
+const bindSlot = async (action, slot, code) => {
+  await page.evaluate(() => window.__arashi.openSettings());
+  await page.evaluate(([a, n]) => document.querySelector(`button[data-action="${a}"][data-slot="${n}"]`).focus(), [action, slot]);
+  await page.keyboard.press('Enter'); await page.keyboard.press(code);
+  await page.evaluate(() => document.getElementById('primary').click());       // Main menu
+  await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
+};
+await bindSlot('toggleRenderer', 1, 'ShiftLeft');
+ok(await page.evaluate(() => window.__arashi.settings.keys.toggleRenderer.includes('ShiftLeft')), 'Shift bound to the toggle');
+const shownMM = await page.evaluate(() => window.__arashi.display.reduxShown);
+await page.keyboard.press('ShiftLeft');
+ok(await page.evaluate((w) => window.__arashi.display.reduxShown !== w, shownMM), 'Shift switches the look on the main menu');
+await page.keyboard.press('ShiftLeft');
+await bindSlot('toggleRenderer', 1, 'Backspace');                                // clears it again
+// Release cleanup: Pause bound to an arrow pauses play, but the level select still scrolls with it.
+await bindSlot('pause', 1, 'ArrowRight');
+ok(await page.evaluate(() => window.__arashi.settings.keys.pause.includes('ArrowRight')), 'Pause bound to ArrowRight (taken from steering)');
+await page.evaluate(() => { const m = window.__arashi.mainMenu; return m; });
+while ((await page.evaluate(() => window.__arashi.mainMenu.row)) !== 'start') await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Enter');
+await waitShell((x) => x.kind === 'LevelSelect', 'level select');
+const sel0 = await page.evaluate(() => { const s = window.__arashi.screen; return s.stable.indexOf(s.current); });
+await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
+ok(await page.evaluate((i) => { const s = window.__arashi.screen; return window.__arashi.mode === 'LevelSelect' && s.stable.indexOf(s.current) === i + 1; }, sel0), 'ArrowRight still moves the level select (it does not pause it)');
+await page.keyboard.press('KeyQ');
+await waitShell((x) => x.kind === 'MainMenu', 'back to the main menu');
+await page.evaluate(() => window.__arashi.openSettings());
+await page.click('#restore-controls');
+await page.evaluate(() => document.getElementById('primary').click());
+await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
 await pausePanel();
 const dprBefore = await page.evaluate(() => document.getElementById('screen').width);
 // M6B: choosing a Redux appearance shows it; no effect sliders or developer controls in the game.
