@@ -368,3 +368,116 @@ test('M6B main menu rows sit under the logo and mark, inside the frame', async (
   assert.ok(Math.max(...ys) <= 480 && Math.min(...xs) >= 0 && Math.max(...xs) <= 640);
   assert.ok(!menu.layout().texts.some((t) => t.role === 'title'), 'no title over the logo');
 });
+
+// ---- PMO review of 05cef73 ----
+
+test('PMO finding 1: a held Escape or pause key acts once; each pause, resume and stay-paused needs a fresh press', async () => {
+  const { menuKeyAction } = await import('../src/app/routing.mjs');
+  const ctx = { capturing: false, resumePending: false, screen: 'game', active: true, bound: null, reverseKeys: false };
+  const esc = (repeat) => ({ code: 'Escape', key: 'Escape', repeat });
+  assert.deepEqual(keyRoute(esc(false), ctx), { route: 'pause', prevent: true });
+  assert.deepEqual(keyRoute(esc(true), ctx), { route: 'ignore', prevent: true }, 'a repeat does not pause again');
+  assert.deepEqual(keyRoute({ code: 'KeyP', key: 'p', repeat: true }, { ...ctx, bound: 'pause' }), { route: 'ignore', prevent: true }, 'nor the pause key');
+  assert.deepEqual(keyRoute(esc(true), { ...ctx, active: false, resumePending: true }), { route: 'ignore', prevent: true }, 'a repeat does not count as "stay paused"');
+  assert.equal(keyRoute(esc(false), { ...ctx, active: false, resumePending: true }).route, 'stay-paused');
+  // On the vector menus: Escape (back / resume), pause, choose and toggle need a fresh press; arrows repeat.
+  assert.equal(menuKeyAction(esc(false), null).action, 'back');
+  assert.equal(menuKeyAction(esc(true), null).action, 'ignore', 'held Escape does not resume');
+  assert.equal(menuKeyAction({ code: 'KeyP', key: 'p', repeat: true }, 'pause').action, 'ignore');
+  assert.equal(menuKeyAction({ code: 'KeyP', key: 'p', repeat: false }, 'pause').action, 'back');
+  assert.equal(menuKeyAction(esc(false), null, { resumePending: true }).action, 'stay');
+  assert.equal(menuKeyAction(esc(true), null, { resumePending: true }).action, 'ignore');
+  assert.equal(menuKeyAction({ code: 'Enter', key: 'Enter', repeat: true }, null).action, 'ignore');
+  assert.equal(menuKeyAction({ code: 'ArrowDown', key: 'ArrowDown', repeat: true }, null).action, 'down', 'holding an arrow keeps moving');
+  assert.equal(menuKeyAction({ code: 'KeyR', key: 'r', repeat: true }, 'toggleRenderer').action, 'ignore');
+});
+
+test('PMO finding 2: the renderer toggle works the same in play and in the menus; arrows, Enter and Escape always work a menu', async () => {
+  const { menuKeyAction, MENU_PRIMARY_KEYS } = await import('../src/app/routing.mjs');
+  assert.deepEqual(MENU_PRIMARY_KEYS, ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'NumpadEnter', 'Escape']);
+  const k = (code, key = code) => ({ code, key, repeat: false });
+  // Default R, and a custom binding on a secondary menu key: the toggle wins everywhere.
+  assert.equal(menuKeyAction(k('KeyR', 'r'), 'toggleRenderer').action, 'toggle');
+  assert.equal(menuKeyAction(k('KeyW', 'w'), 'toggleRenderer').action, 'toggle', 'W bound to the toggle switches in the menus too');
+  assert.equal(menuKeyAction(k('KeyW', 'w'), null).action, 'up', 'unbound W still moves');
+  assert.equal(menuKeyAction(k('Space', ' '), 'toggleRenderer').action, 'toggle');
+  const game = { capturing: false, resumePending: false, screen: 'game', active: true, reverseKeys: false };
+  assert.equal(keyRoute(k('KeyW', 'w'), { ...game, bound: 'toggleRenderer' }).route, 'toggle-renderer');
+  // A binding on a primary menu key: in play it toggles; in every menu the key keeps its menu meaning.
+  for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']) {
+    assert.equal(keyRoute(k(code), { ...game, bound: 'toggleRenderer' }).route, 'toggle-renderer', code + ' toggles in play');
+    assert.notEqual(menuKeyAction(k(code), 'toggleRenderer').action, 'toggle', code + ' still works the vector menus');
+    assert.notEqual(menuKeyAction(k(code), 'pause').action, 'back', code + ' bound to pause does not leave the menu');
+  }
+  const select = { ...game, screen: 'select' };
+  assert.deepEqual(keyRoute(k('ArrowRight'), { ...select, bound: 'toggleRenderer' }), { route: 'scroll', dir: 1, prevent: true }, 'level select: the arrow still scrolls');
+  assert.equal(keyRoute(k('Enter'), { ...select, bound: 'toggleRenderer' }).route, 'quit', 'level select: Enter still goes back');
+  assert.equal(keyRoute(k('KeyW', 'w'), { ...select, bound: 'toggleRenderer' }).route, 'toggle-renderer', 'level select: a non-menu key toggles');
+  assert.equal(menuKeyAction(k('Escape'), 'toggleRenderer').action, 'back');
+});
+
+test('High Scores: Arcade and Practice, all 50 ranks, scrolling clamps, switching, read-only, inside the frame', async () => {
+  const { ScoreBoard, SCORES_VISIBLE } = await import('../src/shell/scoreboard.mjs');
+  const tables = JSON.parse(JSON.stringify(data.scoreTables));
+  tables.arcade[1] = { score: 123456, name: 'RBC   ' }; tables.practice[50] = { score: 777, name: 'LAST  ' };
+  const before = JSON.stringify(tables);
+  const b = new ScoreBoard(tables, 'arcade');
+  assert.deepEqual([b.ranks, b.first, b.last, SCORES_VISIBLE], [50, 1, 13, 13]);
+  const words = (bd) => bd.layout().texts.map((t) => t.text);
+  assert.ok(words(b).includes('123456') && words(b).includes('RBC') && words(b).includes('1') && words(b).includes('ARCADE'));
+  assert.equal(b.scroll(-1), false, 'not above rank 1');
+  b.scroll(100);
+  assert.deepEqual([b.first, b.last], [38, 50], 'down to rank 50, no further');
+  assert.equal(b.scroll(1), false);
+  b.switchTable(1);
+  assert.deepEqual([b.table, b.first], ['practice', 1], 'the other table, from its top');
+  b.scroll(99);
+  assert.ok(words(b).includes('777') && words(b).includes('LAST') && words(b).includes('50'), 'rank 50 shown');
+  b.switchTable(-1);
+  assert.equal(b.table, 'arcade');
+  assert.match(b.describe(), /^High scores, Arcade: ranks 1 to 13 of 50\.$/);
+  for (const [role, l] of Object.entries(b.lines())) for (let i = 0; i < l.length; i += 2) assert.ok(l[i] >= 0 && l[i] <= 640 && l[i + 1] >= 0 && l[i + 1] <= 480, role + ' inside the frame');
+  const h = b.layout().header, mid = (h.y0 + h.y1) / 2;
+  assert.equal(b.hit((h.left[0] + h.left[1]) / 2, mid), 'left');
+  assert.equal(b.hit((h.right[0] + h.right[1]) / 2, mid), 'right');
+  assert.equal(b.hit(320, 300), null);
+  assert.equal(JSON.stringify(tables), before, 'viewing never changes a table');
+  assert.equal(new ScoreBoard(tables, 'practice').table, 'practice', 'opens on the given mode');
+});
+
+test('High Scores view of the main menu: no logo, no mark, no demo countdown; back restores the menu', async () => {
+  const { MainMenu, MENU_IDLE_STEPS } = await import('../src/shell/mainmenu.mjs');
+  const m = new MainMenu(data, { rngSeed: 2 });
+  for (let i = 0; i < 160; i++) m.step();
+  assert.ok(m.swept && m.brandSource);
+  m.showScores(); m.step();
+  assert.deepEqual([m.view, m.dl.lines.length, m.brandSource], ['scores', 0, null]);
+  for (let i = 0; i < MENU_IDLE_STEPS * 2; i++) m.step();
+  assert.equal(m.demo, null, 'reading the tables never starts a demo');
+  m.showMenu(); m.step();
+  assert.ok(m.view === 'menu' && m.dl.lines.length > 100 && m.idle === 1);
+});
+
+test('main menu with every row (Resume suspended run present) stays readable under the logo', async () => {
+  const { PauseMenu } = await import('../src/shell/pausemenu.mjs');
+  const rows = ['START GAME', 'MODE', 'RESUME SUSPENDED RUN', 'HIGH SCORES', 'SETTINGS'].map((label, i) => (i === 1 ? { id: 'mode', label, values: [[0, 'PRACTICE']], get: () => 0, set() {} } : { id: label, label, act() {} }));
+  const menu = new PauseMenu(rows, { title: null, top: 336, labelX: 200, valueX: 330 });
+  menu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES';
+  const { texts, rows: boxes } = menu.layout();
+  const hint = texts.find((t) => t.role === 'hint'), lastRow = Math.max(...texts.filter((t) => t.role !== 'hint').map((t) => t.y));
+  assert.ok(lastRow <= 440 && hint.y - lastRow >= 24, 'a clear gap above the hint (' + lastRow + ', ' + hint.y + ')');
+  assert.ok(boxes[0].y0 >= 381 - 90 + 10, 'below the lifted mark');
+  for (const [, l] of Object.entries(menu.lines())) for (let i = 0; i < l.length; i += 2) assert.ok(l[i] <= 640 && l[i + 1] <= 480);
+});
+
+test('PMO finding 4: the main menu never counts towards a demo while the page is in the background', async () => {
+  const { MainMenu, MENU_IDLE_STEPS } = await import('../src/shell/mainmenu.mjs');
+  const m = new MainMenu(data, { rngSeed: 9 });
+  for (let i = 0; i < 160; i++) m.step();
+  m.idle = MENU_IDLE_STEPS - 1;
+  for (let i = 0; i < MENU_IDLE_STEPS * 3; i++) { m.step({ counting: false }); assert.equal(m.idle, 0); }
+  assert.equal(m.demo, null, 'no demo in the background, however long');
+  let n = 0;
+  while (!m.demo) { m.step(); n++; }
+  assert.equal(n, MENU_IDLE_STEPS, 'back in the foreground: a full 10 s countdown from zero');
+});

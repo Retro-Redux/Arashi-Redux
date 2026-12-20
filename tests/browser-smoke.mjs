@@ -207,6 +207,24 @@ await page.keyboard.press('Escape');
 ok(await page.evaluate(() => document.getElementById('overlay').hidden && window.__arashi.menu.open && window.__arashi.mode === 'paused'), 'Escape in the options window returns to the pause menu');
 await page.keyboard.press('Escape');
 await waitFor((x) => x.mode === 'running', 'resume after Escape');
+// PMO finding 1: a held Escape (or pause key) acts once; the next action needs a fresh press.
+await page.keyboard.down('Escape');
+for (let i = 0; i < 6; i++) { await page.keyboard.down('Escape'); await page.waitForTimeout(30); }   // key repeats
+await page.keyboard.up('Escape');
+ok(await page.evaluate(() => window.__arashi.mode === 'paused' && window.__arashi.menu.open), 'holding Escape pauses once and stays paused (no pause / resume flicker)');
+await page.evaluate(() => window.__arashi.openSettings());
+await page.keyboard.down('Escape');
+for (let i = 0; i < 6; i++) { await page.keyboard.down('Escape'); await page.waitForTimeout(30); }
+await page.keyboard.up('Escape');
+ok(await page.evaluate(() => window.__arashi.mode === 'paused' && window.__arashi.menu.open), 'held Escape in the options window: back to the pause menu once, not resumed');
+await page.keyboard.press('Escape');
+await waitFor((x) => x.mode === 'running', 'a fresh Escape resumes');
+await page.keyboard.down('KeyP');
+for (let i = 0; i < 6; i++) { await page.keyboard.down('KeyP'); await page.waitForTimeout(30); }
+await page.keyboard.up('KeyP');
+ok(await page.evaluate(() => window.__arashi.mode === 'paused'), 'holding the pause key pauses once');
+await page.keyboard.press('KeyP');
+await waitFor((x) => x.mode === 'running', 'a fresh P resumes');
 
 // Superzapper on the right button (context menu suppressed) or E.
 s = await waitFor((x) => x.phase === 'play' && x.heroState === 0, 'ship in play', 20000);
@@ -381,7 +399,7 @@ await page.evaluate(() => localStorage.clear());
 await gotoPlain();
 await page.click('#primary');
 let v = await waitShell((x) => x.kind === 'MainMenu', 'main menu');
-ok(await page.evaluate(() => { const m = window.__arashi.mainMenu; return m.row === 'start' && m.rows.join() === 'start,mode,settings' && !m.demo; }), 'main menu: Start game, Mode, Settings (no suspended run stored)');
+ok(await page.evaluate(() => { const m = window.__arashi.mainMenu; return m.row === 'start' && m.rows.join() === 'start,mode,scores,settings' && !m.demo; }), 'main menu: Start game, Mode, High scores, Settings (no suspended run stored)');
 await page.waitForFunction(() => window.__arashi.screen.swept, null, { timeout: 30000 });
 await shot('20-title-logo');
 await page.waitForTimeout(400);
@@ -544,6 +562,59 @@ ok(await lit() > 500, 'the demo draws');
 await clickStart();
 await page.waitForTimeout(200);
 ok(await page.evaluate(() => { const m = window.__arashi.mainMenu; return m && !m.demo && window.__arashi.mode === 'MainMenu'; }), 'a click ends the demo: back to the main menu, nothing started');
+// PMO finding 4: no demo while the window is unfocused or hidden; the countdown starts again on return.
+await page.evaluate(() => { window.__arashi.screen.idle = 195; window.__noFocus = true; window.dispatchEvent(new Event('blur')); });
+await page.waitForTimeout(1500);
+ok(await page.evaluate(() => !window.__arashi.mainMenu.demo && window.__arashi.mainMenu.idle === 0), 'unfocused: no demo, the idle count held at zero');
+await page.evaluate(() => { window.__noFocus = false; window.dispatchEvent(new Event('focus')); });
+await page.waitForTimeout(500);
+const idleBack = await page.evaluate(() => window.__arashi.mainMenu.idle);
+ok(idleBack > 0 && idleBack < 40, 'focus back: the countdown starts again from zero (' + idleBack + ' steps)');
+await page.evaluate(() => { window.__arashi.screen.idle = 199; });
+await page.waitForFunction(() => window.__arashi.mainMenu.demo, null, { timeout: 5000 });
+await page.evaluate(() => { window.__noFocus = true; window.dispatchEvent(new Event('blur')); });
+await page.waitForTimeout(400);
+ok(await page.evaluate(() => !window.__arashi.mainMenu.demo && window.__arashi.audio.state !== 'running'), 'a demo playing when the window loses focus stops, and the sound with it');
+await page.evaluate(() => { window.__noFocus = false; window.dispatchEvent(new Event('focus')); });
+// High Scores (PMO review): from the main menu; tables, scrolling by keys, wheel and pad, back.
+const recordsBefore = await page.evaluate(() => localStorage.getItem('arashi-redux.records.v1'));
+for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowUp');   // up from Start: Settings, then High Scores
+ok((await page.evaluate(() => window.__arashi.mainMenu)).row === 'scores', 'High Scores row');
+await page.keyboard.press('Enter');
+const sc = () => page.evaluate(() => window.__arashi.mainMenu);
+const hs0 = await page.evaluate(() => ({ ...window.__arashi.mainMenu, mark: window.__arashi.brand.lines.length, live: document.getElementById('menu-live').textContent, mode: window.__arashi.settings.restart }));
+ok(hs0.view === 'scores' && hs0.table === (hs0.mode ? 'practice' : 'arcade') && hs0.first === 1 && hs0.mark === 0 && /High scores, (Arcade|Practice): ranks 1 to 13 of 50/.test(hs0.live), 'High Scores: the current mode\'s table, ranks 1 to 13 of 50, announced (' + JSON.stringify(hs0) + ')');
+if (hs0.table === 'practice') await page.keyboard.press('ArrowLeft');
+await shot('71-high-scores');
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('PageDown');
+ok((await sc()).first === 14, 'down one, then a page');
+await page.keyboard.press('End');
+ok((await sc()).first === 38, 'End: ranks 38 to 50');
+const sp = await mainPoint(3);
+await page.mouse.move(sp.x, sp.y);
+await page.mouse.wheel(0, -100); await page.waitForTimeout(100);
+ok((await sc()).first === 37, 'the wheel scrolls');
+await page.keyboard.press('ArrowRight');
+ok(await page.evaluate(() => { const m = window.__arashi.mainMenu; return m.table === 'practice' && m.first === 1; }), 'right: the Practice table, from its top');
+await page.keyboard.press('KeyQ');
+ok(await page.evaluate(() => window.__arashi.mainMenu.view === 'menu'), 'Q goes back to the main menu');
+await page.keyboard.press('Enter');
+await page.keyboard.down('Escape'); for (let i = 0; i < 4; i++) await page.keyboard.down('Escape'); await page.keyboard.up('Escape');
+ok(await page.evaluate(() => window.__arashi.mainMenu.view === 'menu' && window.__arashi.mode === 'MainMenu'), 'Escape goes back (held: once, and nothing else)');
+await page.keyboard.press('Enter');
+await page.evaluate(() => { window.__setPad([]); });
+await page.waitForTimeout(200);                     // the pad connects with nothing held (a button held at connection is ignored)
+const padPress = async (b) => { await page.evaluate((b) => window.__setPad([b]), b); await page.waitForTimeout(120); await page.evaluate(() => window.__setPad([])); await page.waitForTimeout(120); };
+const padT0 = (await sc()).table;
+await padPress(13);
+let padS = await sc();
+ok(padS.first === 2, 'gamepad D-pad down scrolls (' + JSON.stringify(padS) + ')');
+await padPress(15);
+ok((await sc()).table !== padT0, 'D-pad right switches the table');
+await padPress(1);
+ok(await page.evaluate(() => window.__arashi.mainMenu.view === 'menu'), 'gamepad B goes back');
+await page.evaluate(() => { window.__fakePad = null; });
+ok(await page.evaluate(() => localStorage.getItem('arashi-redux.records.v1')) === recordsBefore, 'viewing the scores changed nothing stored');
 await pausePanel();
 const dprBefore = await page.evaluate(() => document.getElementById('screen').width);
 // M6B: choosing a Redux appearance shows it; no effect sliders or developer controls in the game.
@@ -652,6 +723,38 @@ await waitFor((x) => x.mode === 'running', 'resume after rebinding');
 await page.keyboard.press('KeyT');
 ok(await page.evaluate(() => !window.__arashi.display.reduxShown), 'T switches now');
 await page.keyboard.press('KeyT');
+// PMO finding 2: a custom toggle key works the same in play and in the menus, and never locks a menu.
+const rebindToggle = async (code) => {
+  await page.keyboard.press('Escape'); await toPanel();
+  await page.evaluate(() => document.querySelector('button[data-action="toggleRenderer"][data-slot="0"]').focus());
+  await page.keyboard.press('Enter'); await page.keyboard.press(code);
+  await page.keyboard.press('Escape');                            // back to the pause menu
+};
+const shown = () => page.evaluate(() => window.__arashi.display.reduxShown);
+await rebindToggle('KeyW');
+ok(await page.evaluate(() => window.__arashi.settings.keys.toggleRenderer[0] === 'KeyW' && window.__arashi.menu.open), 'toggle bound to W');
+let was = await shown();
+await page.keyboard.press('KeyW');
+ok(await shown() !== was && (await page.evaluate(() => window.__arashi.menu)).row === 'resume', 'W switches the look in the pause menu too (it no longer moves the selection there)');
+await page.keyboard.press('ArrowDown');
+ok((await page.evaluate(() => window.__arashi.menu)).row === 'look', 'the arrows still move');
+await page.keyboard.press('Escape');
+await waitFor((x) => x.mode === 'running', 'resume');
+was = await shown();
+await page.keyboard.press('KeyW');
+ok(await shown() !== was, 'and W switches in play');
+await rebindToggle('ArrowUp');
+ok(await page.evaluate(() => window.__arashi.settings.keys.toggleRenderer[0] === 'ArrowUp'), 'toggle bound to an arrow (up)');
+was = await shown();
+await page.keyboard.press('ArrowUp');
+ok(await shown() === was && (await page.evaluate(() => window.__arashi.menu)).row === 'settings', 'in the pause menu the arrow keeps moving the selection (the menu stays usable)');
+await page.keyboard.press('Escape');
+await waitFor((x) => x.mode === 'running', 'resume');
+await page.keyboard.press('ArrowUp');
+ok(await shown() !== was, 'in play the arrow switches the look');
+await page.keyboard.press('ArrowUp');
+await rebindToggle('KeyT');
+await page.keyboard.press('Escape');
 await page.goto(url);
 ok(await page.evaluate(() => { const a = window.__arashi; return a.display.reduxShown && a.settings.appearance === 'B' && a.settings.keys.toggleRenderer[0] === 'KeyT'; }), 'after a reload: Redux Glass, the new key');
 await page.click('#restore-controls');
@@ -1041,6 +1144,32 @@ await press1('discard-arcade'); await press1('confirm-yes'); await idle();
 ok(/changed since this list was shown; nothing was discarded/.test(await page.textContent('#status')) && await stored() === textB, 'Discard removes only the run it showed');
 await press1('discard-arcade'); await press1('confirm-no');
 ok(await stored() === textB && /Cancelled/.test(await page.textContent('#status')), 'Cancel on Discard: nothing changed');
+// PMO finding 3: another tab storing, replacing or removing a suspended run updates the main menu's row.
+await page.goto(plain);
+await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
+const mmRows = () => page.evaluate(() => window.__arashi.mainMenu.rows.join());
+ok(await mmRows() === 'start,mode,resume,scores,settings', 'a stored run is offered on the main menu (every row present)');
+await shot('70-main-menu-all-rows');
+const [tab2] = await Promise.all([page.waitForEvent('popup'), page.evaluate((u) => { window.open(u, '_blank'); }, plain)]);
+await tab2.waitForFunction(() => !!window.__arashi);
+await tab2.evaluate((k) => localStorage.removeItem(k), SK('arcade'));
+await page.waitForFunction(() => !window.__arashi.mainMenu.rows.includes('resume'), null, { timeout: 5000 });
+ok(true, 'removed in another tab: the Resume row goes at once');
+await tab2.evaluate(([k, v]) => localStorage.setItem(k, v), [SK('arcade'), textA]);
+await page.waitForFunction(() => window.__arashi.mainMenu.rows.includes('resume'), null, { timeout: 5000 });
+ok(true, 'stored in another tab: the row comes back');
+ok(await page.evaluate((id) => window.__arashi.mainMenu.resumeId === id, JSON.parse(textA).id), 'the row is for that run');
+await tab2.evaluate(([k, v]) => localStorage.setItem(k, v), [SK('arcade'), textB]);
+await page.waitForFunction((id) => window.__arashi.mainMenu.resumeId === id, JSON.parse(textB).id, { timeout: 5000 });
+ok(true, 'replaced in another tab: the row now stands for the replacement');
+await tab2.close();
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+ok((await page.evaluate(() => window.__arashi.mainMenu)).row === 'resume', 'Resume row selected');
+await page.keyboard.press('Enter');
+await waitShell((x) => x.kind === 'paused', 'resumed from the main menu', 30000);
+ok(await page.evaluate((id) => window.__arashi.run.id === id && window.__arashi.menu.open, JSON.parse(textB).id) && await stored() === null, 'replaced in another tab: the row resumes the replacement (the exact record, under the lock), then it is gone');
+await page.evaluate(([k, v]) => localStorage.setItem(k, v), [SK('arcade'), textB]);   // as before, for the checks below
+await gotoPlain();
 // While a restore waits for the lock (another tab holding it), the panel is frozen.
 if (locks) {
   await holdLock();

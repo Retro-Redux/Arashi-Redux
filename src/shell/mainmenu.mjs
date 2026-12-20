@@ -42,6 +42,7 @@ export class MainMenu {
     this.idle = 0;
     this.demo = null;
     this.demoId = null;
+    this.view = 'menu';                          // or 'scores' (High Scores: no logo, no demo countdown)
     this.events = [];
     this.sounds = [];
     this.stepCount = 0;
@@ -53,12 +54,18 @@ export class MainMenu {
   stepTicks() { return 3; }
   staticScene() { return this.demo ? this.demo.staticScene() : { lines: [], texts: [], numbers: [] }; }
   // For TitleBrand.step(): the logo once the mark is due, else nothing (no mark).
-  get brandSource() { return !this.demo && this.swept && this.sinceLogo >= REDUX_DELAY_STEPS ? { logo: this.brandLogo } : null; }
+  get brandSource() { return !this.demo && this.view === 'menu' && this.swept && this.sinceLogo >= REDUX_DELAY_STEPS ? { logo: this.brandLogo } : null; }
+  // High Scores and back. Back on the menu, the logo is at once, the mark a second later, the idle count
+  // from zero.
+  showScores() { this.view = 'scores'; this.idle = 0; this.dlist.clear(); }
+  showMenu() { this.view = 'menu'; this.idle = 0; this.sinceLogo = 0; }
 
   // Any player input on the menu: the idle count starts again.
   wake() { this.idle = 0; }
 
-  step() {
+  // counting false: the page is in the background (unfocused or hidden): the idle count stays at zero,
+  // so no demo can start there (PMO review).
+  step({ counting = true } = {}) {
     this.events = [];
     this.sounds = [];
     this.stepCount++;
@@ -70,6 +77,7 @@ export class MainMenu {
       return null;
     }
     this.dlist.clear();
+    if (this.view === 'scores') { this.idle = 0; return null; }   // reading the tables is not idling
     if (!this.swept) {
       if (this.stepCount === 1) this.hitBlast();
       const from = this.dlist.lines.length;
@@ -82,7 +90,8 @@ export class MainMenu {
       this.dlist.color = 0;
       for (const [x1, y1, x2, y2] of this.final) this.dlist.line(x1, y1, x2, y2);
       this.sinceLogo++;
-      if (++this.idle >= MENU_IDLE_STEPS) this.startDemo();
+      if (!counting) this.idle = 0;
+      else if (++this.idle >= MENU_IDLE_STEPS) this.startDemo();
     }
     return null;
   }

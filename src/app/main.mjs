@@ -14,12 +14,13 @@ import { ProductionDisplay, FrameBudget, REDUX_HISTORY_STEPS, appearanceName } f
 import { TitleBrand } from '../shell/brand.mjs';
 import { PauseMenu } from '../shell/pausemenu.mjs';
 import { MainMenu } from '../shell/mainmenu.mjs';
+import { ScoreBoard, SCORES_VISIBLE } from '../shell/scoreboard.mjs';
 import { viewport, screenFrame } from '../render/scene.mjs';
 import { visualDefaults, ORIGINAL_PRESET, VISUAL_KEYS, controlDefaults, DIRECTION_DEFAULTS, APPEARANCE_NAMES, REDUX_BACKGROUND_NAMES } from '../shell/records.mjs';
 import { recordGame, arcadeLimit, resetProgress, resetStats, checkpointArcade } from '../shell/progress.mjs';
 import { ACTIONS, ACTION_LABELS, MOUSE_ACTIONS, PAD_ACTIONS, PAD_BUTTON_NAMES, presetBindings, assignKey, clearKey, keyLabel, unboundActions, actionForKey } from './bindings.mjs';
 import { GamepadInput } from './gamepad.mjs';
-import { keyRoute, padRoute } from './routing.mjs';
+import { keyRoute, padRoute, menuKeyAction } from './routing.mjs';
 import { InputState, packInput, MOUSE_MODES } from './input.mjs';
 import { Storage, MemoryStore, SUSPEND_KEY_PREFIX, SETTINGS_KEY, RECORDS_KEY, PROGRESS_KEY } from './storage.mjs';
 import { SUSPEND_MODES, suspendBlock, makeRecord, checkRecord, describeRecord, fingerprint, stateHash, sealRecord } from '../shell/suspend.mjs';
@@ -287,7 +288,11 @@ export function startApp(data, win = window, soundPack = null) {
       const p = r.pressed;
       if (focused && !suspendBusy && Object.values(p).some(Boolean)) {
         if (screen.demo) mainWake();
-        else {
+        else if (screen.view === 'scores') {
+          if (p.up) scoresDo(() => scoreBoard.scroll(-1)); if (p.down) scoresDo(() => scoreBoard.scroll(1));
+          if (p.left) scoresDo(() => scoreBoard.switchTable(-1)); if (p.right) scoresDo(() => scoreBoard.switchTable(1));
+          if (p.back) closeScores(); else screen.wake();
+        } else {
           if (p.up) mainDo(() => mainMenu.move(-1)); if (p.down) mainDo(() => mainMenu.move(1));
           if (p.left) mainDo(() => mainMenu.change(-1)); if (p.right) mainDo(() => mainMenu.change(1));
           if (p.accept || p.fire || p.pause) mainDo(() => mainMenu.activate());
@@ -681,22 +686,26 @@ export function startApp(data, win = window, soundPack = null) {
     showPanel('Paused', 'All settings. Resume continues the game; Escape goes back to the pause menu.', 'Resume');
     draw();
   }
+  // Keys on the pause menu: the shared menu rules (routing.mjs menuKeyAction): Escape and the pause key
+  // resume on a fresh press, arrows / Enter always work the menu, the toggle key switches the look.
+  const keyEvent = (e) => ({ code: e.code, key: e.key, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat });
   function menuKey(e) {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;          // browser shortcuts first, as always
-    const code = e.code, bound = actionForKey(settings.keys, code);
-    let done = true;
-    if (code === 'Escape' && resumeTimer) { win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; menuDo(() => { menu.message = 'Staying paused'; }); }
-    else if (code === 'Escape' || (bound === 'pause' && !e.repeat)) resume();
-    else if (code === 'ArrowUp' || code === 'KeyW') menuDo(() => menu.move(-1));
-    else if (code === 'ArrowDown' || code === 'KeyS') menuDo(() => menu.move(1));
-    else if (code === 'ArrowLeft' || code === 'KeyA') menuDo(() => menu.change(-1));
-    else if (code === 'ArrowRight' || code === 'KeyD') menuDo(() => menu.change(1));
-    else if ((code === 'Enter' || code === 'NumpadEnter' || code === 'Space') && !e.repeat) menuDo(() => menu.activate());
-    else if (bound === 'toggleRenderer' && !e.repeat) menuDo(() => toggleRenderer());
-    else if (Object.hasOwn({ '-': 1, '_': 1, '=': 1, '+': 1 }, e.key)) menuDo(() => volumeKey(e.key === '-' || e.key === '_' ? -1 : 1));
-    else done = false;
-    if (done) e.preventDefault();
+    const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code), { resumePending: !!resumeTimer });
+    if (r.prevent) e.preventDefault();
+    switch (r.action) {
+      case 'stay': win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; menuDo(() => { menu.message = 'Staying paused'; }); break;
+      case 'back': resume(); break;
+      case 'up': menuDo(() => menu.move(-1)); break;
+      case 'down': menuDo(() => menu.move(1)); break;
+      case 'left': menuDo(() => menu.change(-1)); break;
+      case 'right': menuDo(() => menu.change(1)); break;
+      case 'choose': menuDo(() => menu.activate()); break;
+      case 'toggle': menuDo(() => toggleRenderer()); break;
+      case 'volume': menuDo(() => volumeKey(r.dir)); break;
+      default: break;
+    }
   }
+
   // A point on the canvas in the game frame's coordinates.
   function framePoint(e) {
     const r = canvas.getBoundingClientRect(), f = screenFrame(screen), v = viewport(canvas.width, canvas.height, f);
@@ -727,8 +736,10 @@ export function startApp(data, win = window, soundPack = null) {
   const mainMenu = new PauseMenu([], { title: null, top: 336, labelX: 200, valueX: 330 });
   mainMenu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES';
   // A suspended run for the current mode that can be resumed (checked as the options window does).
+  let mainRowsText = null;                         // the suspended-run text the rows were built from
   function resumable() {
     const m = modeName(), got = storage.loadSuspended(m);
+    mainRowsText = got.text ?? null;
     if (review || got.text === null || got.text === undefined || got.unreadable) return null;
     return checkRecord(got.value, m, dataHash()).record ? { mode: m, text: got.text } : null;
   }
@@ -740,6 +751,7 @@ export function startApp(data, win = window, soundPack = null) {
     ];
     const r = resumable();
     if (r) rows.push({ id: 'resume', label: 'RESUME SUSPENDED RUN', act: () => { openOptions('Restoring the suspended run…'); resumeSuspended(r.mode, r.text); } });
+    rows.push({ id: 'scores', label: 'HIGH SCORES', act: () => openScores() });
     rows.push({ id: 'settings', label: 'SETTINGS', act: () => openOptions('') });
     mainMenu.setRows(rows);
   }
@@ -757,33 +769,73 @@ export function startApp(data, win = window, soundPack = null) {
     if (screen.demo) { mainWake(); return; }       // the first press only ends the demo
     screen.wake();
     fn();
-    if (screen instanceof MainMenu) { menuLive.textContent = mainMenu.describe(); draw(); }
+    if (screen instanceof MainMenu) { if (screen.view === 'menu') menuLive.textContent = mainMenu.describe(); draw(); }
   }
   function mainKey(e) {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;          // browser shortcuts first
     if (e.key === 'Meta' || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt') return;
+    const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code));
+    if (r.action === 'browser') return;                      // browser shortcuts first
     unlockAudio();
-    const code = e.code, bound = actionForKey(settings.keys, code);
-    let done = true;
-    if (screen.demo) { if (!e.repeat) mainWake(); }
-    else if (code === 'ArrowUp' || code === 'KeyW') mainDo(() => mainMenu.move(-1));
-    else if (code === 'ArrowDown' || code === 'KeyS') mainDo(() => mainMenu.move(1));
-    else if (code === 'ArrowLeft' || code === 'KeyA') mainDo(() => mainMenu.change(-1));
-    else if (code === 'ArrowRight' || code === 'KeyD') mainDo(() => mainMenu.change(1));
-    else if ((code === 'Enter' || code === 'NumpadEnter' || code === 'Space') && !e.repeat) mainDo(() => mainMenu.activate());
-    else if (bound === 'toggleRenderer' && !e.repeat) mainDo(() => toggleRenderer());
-    else if (Object.hasOwn({ '-': 1, '_': 1, '=': 1, '+': 1 }, e.key)) mainDo(() => volumeKey(e.key === '-' || e.key === '_' ? -1 : 1));
-    else { done = false; screen.wake(); }
-    if (done) e.preventDefault();
+    if (screen.demo) { if (r.prevent || !e.repeat) e.preventDefault(); if (!e.repeat) mainWake(); return; }
+    if (screen.view === 'scores') { scoresKey(e, r); return; }
+    if (r.prevent) e.preventDefault();
+    switch (r.action) {
+      case 'up': mainDo(() => mainMenu.move(-1)); break;
+      case 'down': mainDo(() => mainMenu.move(1)); break;
+      case 'left': mainDo(() => mainMenu.change(-1)); break;
+      case 'right': mainDo(() => mainMenu.change(1)); break;
+      case 'choose': mainDo(() => mainMenu.activate()); break;
+      case 'toggle': mainDo(() => toggleRenderer()); break;
+      case 'volume': mainDo(() => volumeKey(r.dir)); break;
+      default: screen.wake(); break;                         // Escape here has nothing to go back to
+    }
   }
+  // High Scores (PMO review): up / down (W / S, wheel, D-pad) scroll, Page Up / Down, Home / End jump;
+  // left / right (A / D, the header's arrows) switch Arcade / Practice; Escape, Q or gamepad B go back.
+  let scoreBoard = null;
+  function openScores() {
+    scoreBoard = new ScoreBoard(records.scores, modeName());
+    screen.showScores();
+    brand.step(null);                              // the mark belongs to the menu view
+    menuLive.textContent = scoreBoard.describe() + ' Escape goes back.';
+    draw();
+  }
+  function closeScores() {
+    if (!(screen instanceof MainMenu)) return;
+    screen.showMenu();
+    menuLive.textContent = 'Main menu. ' + mainMenu.describe();
+    draw();
+  }
+  function scoresDo(fn) { screen.wake(); fn(); if (screen instanceof MainMenu && screen.view === 'scores') { menuLive.textContent = scoreBoard.describe(); draw(); } }
+  function scoresKey(e, r) {
+    let a = r.action;
+    if (a === 'other') {
+      const jumps = { PageDown: SCORES_VISIBLE - 1, PageUp: 1 - SCORES_VISIBLE, End: 99, Home: -99 };
+      if (e.code === 'KeyQ') a = e.repeat ? 'ignore' : 'back';
+      else if (Object.hasOwn(jumps, e.code)) { e.preventDefault(); scoresDo(() => scoreBoard.scroll(jumps[e.code])); return; }
+    }
+    if (r.prevent || a === 'back') e.preventDefault();
+    switch (a) {
+      case 'up': scoresDo(() => scoreBoard.scroll(-1)); break;
+      case 'down': scoresDo(() => scoreBoard.scroll(1)); break;
+      case 'left': scoresDo(() => scoreBoard.switchTable(-1)); break;
+      case 'right': scoresDo(() => scoreBoard.switchTable(1)); break;
+      case 'back': closeScores(); break;
+      case 'toggle': scoresDo(() => toggleRenderer()); break;
+      case 'volume': scoresDo(() => volumeKey(r.dir)); break;
+      default: screen.wake(); break;
+    }
+  }
+
   function mainHover(e) {
     screen.wake();
-    if (screen.demo) return;
+    if (screen.demo || screen.view === 'scores') return;
     const p = framePoint(e), h = mainMenu.hit(p.x, p.y);
     if (h && h.index !== mainMenu.index) mainDo(() => mainMenu.select(h.index));
   }
   function mainClick(e) {
     if (screen.demo) { mainWake(); return; }
+    if (screen.view === 'scores') { const p = framePoint(e), side = scoreBoard.hit(p.x, p.y); if (side) scoresDo(() => scoreBoard.switchTable(side === 'left' ? -1 : 1)); else screen.wake(); return; }
     const p = framePoint(e), h = mainMenu.hit(p.x, p.y);
     if (!h) { screen.wake(); return; }
     mainDo(() => { mainMenu.select(h.index); if (h.part === 'left') mainMenu.change(-1); else if (h.part === 'right') mainMenu.change(1); else mainMenu.activate(); });
@@ -821,10 +873,10 @@ export function startApp(data, win = window, soundPack = null) {
   // look ('classic' or 'A' / 'B' / 'C'): draw as that renderer (evidence), else the one shown.
   function drawOn(c, { advanced = false, look = null, menus = true } = {}) {
     const as = look ? (look === 'classic' ? 'classic' : 'redux') : undefined, appearance = look && look !== 'classic' ? look : undefined;
-    display.draw(c, screen, { overlay: screen instanceof TitleSequence || (screen instanceof MainMenu && !screen.demo) ? brand.lines : null, advanced, as, appearance });
+    display.draw(c, screen, { overlay: screen instanceof TitleSequence || (screen instanceof MainMenu && !screen.demo && screen.view === 'menu') ? brand.lines : null, advanced, as, appearance });
     if (!menus) return;
     if (menuOpen && screen instanceof Game) display.drawPauseMenu(c, screen, menu.lines(), { as, appearance });
-    else if (screen instanceof MainMenu && !screen.demo) display.drawPauseMenu(c, screen, mainMenu.lines(), { dim: false, as, appearance });
+    else if (screen instanceof MainMenu && !screen.demo) display.drawPauseMenu(c, screen, screen.view === 'scores' ? scoreBoard.lines() : mainMenu.lines(), { dim: false, as, appearance });
   }
   function draw(advanced = false) {
     if (screen) drawOn(ctx, { advanced });
@@ -1001,7 +1053,16 @@ export function startApp(data, win = window, soundPack = null) {
       return null;
     }
     const raw = input.take();
-    if (screen instanceof MainMenu) { screen.step(); return null; }   // its rows act at once (mainKey, mainClick)
+    if (screen instanceof MainMenu) {               // its rows act at once (mainKey, mainClick)
+      screen.step({ counting: pageActive() });      // no idle count, so no demo, while unfocused (PMO review)
+      // Besides the storage event, check the slot once a second: some browsers do not deliver the event
+      // between tabs reliably. The Resume row is rebuilt only when the stored text has changed.
+      if (screen instanceof MainMenu && screen.stepCount % 20 === 0) {
+        const got = storage.loadSuspended(modeName());
+        if ((got.text ?? null) !== mainRowsText) { refreshMainRows(); draw(); }
+      }
+      return null;
+    }
     if (screen instanceof TitleSequence) {
       const r = screen.step({ start: presses.start || presses.click, quit: presses.quit });
       if (r === 'start') toSelect();
@@ -1070,7 +1131,13 @@ export function startApp(data, win = window, soundPack = null) {
   // Quick restart: the run ends (progress and statistics count it, as for End game) but its score is
   // not entered in the table; a new game starts the same way (same level, or the saved game again).
   suspendButton.addEventListener('click', requestSuspend);
-  win.addEventListener('storage', (e) => { if (e.key === null || String(e.key).startsWith(SUSPEND_KEY_PREFIX)) { if (!suspendBusy) showSuspended(); } });
+  // Another tab stored, replaced or removed a suspended run: the options list and the main menu's
+  // Resume row follow (PMO review). Resuming still acts only on the exact record shown, under the lock.
+  win.addEventListener('storage', (e) => {
+    if (e.key !== null && !String(e.key).startsWith(SUSPEND_KEY_PREFIX)) return;
+    if (!suspendBusy) showSuspended();
+    if (screen instanceof MainMenu) { refreshMainRows(); draw(); }
+  });
   restartButton.addEventListener('click', () => {
     if (!(screen instanceof Game) || !run) return;
     const again = { level: run.level, saved: run.saved };
@@ -1146,7 +1213,12 @@ export function startApp(data, win = window, soundPack = null) {
   });
   canvas.addEventListener('wheel', (e) => {
     if (menuOpen) { e.preventDefault(); if (e.deltaY) menuDo(() => menu.move(Math.sign(e.deltaY))); return; }
-    if (screen instanceof MainMenu && !paused && overlay.hidden) { e.preventDefault(); if (e.deltaY) mainDo(() => mainMenu.move(Math.sign(e.deltaY))); return; }
+    if (screen instanceof MainMenu && !paused && overlay.hidden) {
+      e.preventDefault();
+      if (e.deltaY && screen.view === 'scores' && !screen.demo) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)));
+      else if (e.deltaY) mainDo(() => mainMenu.move(Math.sign(e.deltaY)));
+      return;
+    }
     if (paused || !screen) return;
     e.preventDefault();
     if (!settings.wheel && screen instanceof Game) return;
@@ -1161,7 +1233,7 @@ export function startApp(data, win = window, soundPack = null) {
     if (menuOpen && paused && screen instanceof Game && !suspendBusy) { menuKey(e); return; }
     if (screen instanceof MainMenu && !paused && overlay.hidden && !suspendBusy) { mainKey(e); return; }
     // Escape in the full options window of a paused game goes back to the pause menu.
-    if (e.code === 'Escape' && !overlay.hidden && paused && screen instanceof Game && !capturing && !suspendBusy && !confirmAction && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (e.code === 'Escape' && !e.repeat && !overlay.hidden && paused && screen instanceof Game && !capturing && !suspendBusy && !confirmAction && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault(); showOverlay(false); openMenu(''); draw(); return;
     }
     const active = !!screen && !paused && overlay.hidden;
@@ -1185,12 +1257,21 @@ export function startApp(data, win = window, soundPack = null) {
     else if (r.route === 'start') pending.start = true;
   });
   win.addEventListener('keyup', (e) => input.keyUp(e.code));
+  const pageActive = () => !doc.hidden && (typeof doc.hasFocus !== 'function' || doc.hasFocus());
+  // The main menu in the background: no demo, no sound; the idle count starts again on return.
+  function menuToBackground() { if (screen.demo) { screen.stopDemo(); draw(); } screen.wake(); audio.suspend(); }
+  function menuToForeground() { if (screen instanceof MainMenu && !paused && overlay.hidden) { screen.wake(); audio.resume(); } }
+  win.addEventListener('focus', menuToForeground);
   win.addEventListener('blur', () => {
-    if (screen instanceof MainMenu) { if (screen.demo) { screen.stopDemo(); draw(); } return; }   // nothing to lose on the menu
+    if (screen instanceof MainMenu) { menuToBackground(); return; }   // nothing to lose on the menu
     if (screen) pause('The window lost focus.', 'focus');
   });
   win.addEventListener('focus', () => maybeAutoResume());
-  doc.addEventListener('visibilitychange', () => { if (doc.hidden && screen) pause('The tab was hidden.', 'focus'); else if (!doc.hidden) maybeAutoResume(); });
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden && screen instanceof MainMenu) menuToBackground();
+    else if (doc.hidden && screen) pause('The tab was hidden.', 'focus');
+    else if (!doc.hidden) { maybeAutoResume(); menuToForeground(); }
+  });
   win.addEventListener('gamepadconnected', () => pollPad());
   win.addEventListener('gamepaddisconnected', () => pollPad());
   doc.addEventListener('pointerlockchange', () => {
@@ -1220,7 +1301,7 @@ export function startApp(data, win = window, soundPack = null) {
     records, settings, review, input, pause, audio, display, storageProblems: storage.problems, toggleRenderer, frameBudget, openSettings,
     // Evidence (tools/m6b-capture.mjs): the current screen drawn into another canvas as a given look.
     drawTo: (canvas, look, menus = true) => { if (screen) drawOn(canvas.getContext('2d'), { look, menus }); },
-    get mainMenu() { return screen instanceof MainMenu ? { demo: !!screen.demo, row: mainMenu.row.id, rows: mainMenu.rows.map((r) => r.id), value: mainMenu.valueOf(mainMenu.row), idle: screen.idle, redux: !!screen.brandSource } : null; },
+    get mainMenu() { return screen instanceof MainMenu ? { resumeId: (() => { try { return mainRowsText && mainMenu.rows.some((r) => r.id === 'resume') ? JSON.parse(mainRowsText).id : null; } catch { return null; } })(), demo: !!screen.demo, view: screen.view, table: scoreBoard && scoreBoard.table, first: scoreBoard && scoreBoard.first, row: mainMenu.row.id, rows: mainMenu.rows.map((r) => r.id), value: mainMenu.valueOf(mainMenu.row), idle: screen.idle, redux: !!screen.brandSource } : null; },
     get menu() { return { open: menuOpen, row: menu.row.id, message: menu.message, rows: menu.rows.map((r) => r.id), value: menu.valueOf(menu.row) }; },
   };
 

@@ -113,16 +113,42 @@ async function shellMoments(dir) {
   await page.evaluate(() => localStorage.clear());
   await page.goto(page0);
   await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
+  // A real suspended run first, so the main menu shows every row (Resume suspended run included).
+  await page.keyboard.press('Enter');                             // START GAME
+  await page.waitForFunction(() => window.__arashi.mode === 'LevelSelect');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__arashi.game && window.__arashi.game.phase === 'play', null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');   // Resume -> All settings -> End -> Restart -> Suspend run
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !window.__arashi.suspendBusy && window.__arashi.screen === null && !!localStorage.getItem('arashi-redux.suspend.v1.arcade'), null, { timeout: 30000 });
+  await page.evaluate(() => document.getElementById('primary').click());   // Main menu
+  await page.waitForFunction(() => window.__arashi.mode === 'MainMenu' && window.__arashi.mainMenu.rows.includes('resume'));
   await install();
   await page.waitForFunction(() => window.__arashi.screen.swept && window.__arashi.brand.lines.length > 40, null, { timeout: 30000 });
   await page.waitForTimeout(1000);
   await all('main-menu');
+  await page.screenshot({ path: `${dir}/main-menu-all-rows.png` });
+  // High Scores: up from Start game is Settings, then High Scores.
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__arashi.mainMenu.view === 'scores');
+  await page.waitForTimeout(200);
+  await all('high-scores');
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('End');
+  await page.waitForTimeout(200);
+  await all('high-scores-practice-end');
+  await page.screenshot({ path: `${dir}/high-scores-page.png` });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__arashi.mainMenu.view === 'menu');
   await page.waitForFunction(() => window.__arashi.mainMenu && window.__arashi.mainMenu.demo, null, { timeout: 30000 });
   await page.waitForTimeout(6000);
   await all('demo');
   await page.keyboard.press('KeyZ');                              // any key ends the demo
   // Level select and game over through the shell itself (real time), then paused for the pictures.
   await page.waitForFunction(() => window.__arashi.mainMenu && !window.__arashi.mainMenu.demo);
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');   // High Scores -> Settings -> Start game
+  await page.waitForFunction(() => window.__arashi.mainMenu.row === 'start');
   await page.keyboard.press('Enter');                             // START GAME
   await page.waitForFunction(() => window.__arashi.screen.constructor.name === 'LevelSelect', null, { timeout: 30000 });
   await page.waitForTimeout(900);

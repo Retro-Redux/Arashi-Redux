@@ -22,15 +22,23 @@
 // Returns { route, prevent, ... }: route is one of browser, capture, stay-paused, volume, pause,
 // ignore, toggle-renderer, game, type, quit, scroll (with dir), start.
 const VOLUME_STEP = { '-': -1, '_': -1, '=': 1, '+': 1 };   // GameEvent.c: SKVolume(volume -/+ 1)
+// M6B (PMO review): keys that always work a menu, whatever is bound to them, so a custom binding can
+// never make a menu unusable. Bindings may take the secondary menu keys (W A S D, Space) instead.
+export const MENU_PRIMARY_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'NumpadEnter', 'Escape'];
+const MENU_PRIMARY = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'choose', NumpadEnter: 'choose' };
+const MENU_SECONDARY = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'choose' };
 
 export function keyRoute(ev, ctx) {
   if (ev.ctrl || ev.alt || ev.meta) return { route: 'browser', prevent: false };
   if (ctx.capturing) return { route: 'capture', prevent: true };
-  if (ctx.resumePending && ev.code === 'Escape') return { route: 'stay-paused', prevent: true };
+  if (ctx.resumePending && ev.code === 'Escape') return ev.repeat ? { route: 'ignore', prevent: true } : { route: 'stay-paused', prevent: true };
   if (Object.hasOwn(VOLUME_STEP, ev.key) && !ev.inField) return { route: 'volume', dir: VOLUME_STEP[ev.key], prevent: true };
   const typing = ctx.screen === 'gameover' && ctx.active;
-  if (ev.code === 'Escape' || (ctx.bound === 'pause' && !typing)) return ctx.active ? { route: 'pause', prevent: true } : { route: 'ignore', prevent: false };
+  // A held Escape or pause key acts once: each pause needs a fresh press (M6B, PMO review).
+  if (ev.code === 'Escape' || (ctx.bound === 'pause' && !typing)) return !ctx.active ? { route: 'ignore', prevent: false } : ev.repeat ? { route: 'ignore', prevent: true } : { route: 'pause', prevent: true };
   if (!ctx.active) return { route: 'ignore', prevent: false };
+  // Off the game, the arrows, Enter and Escape keep working the screen even if the toggle is bound to one.
+  if (ctx.bound === 'toggleRenderer' && ctx.screen !== 'game' && MENU_PRIMARY_KEYS.includes(ev.code)) ctx = { ...ctx, bound: null };
   if (ctx.bound === 'toggleRenderer' && !typing) return ev.repeat ? { route: 'ignore', prevent: true } : { route: 'toggle-renderer', prevent: true };
   if (ctx.screen === 'game') return { route: 'game', prevent: !!ctx.bound };
   if (ctx.screen === 'gameover') return { route: 'type', prevent: true };
@@ -83,4 +91,23 @@ export function padRoute(p, ctx) {
   if (p.accept || p.fire) out.push({ action: 'start' });
   if (p.back) out.push({ action: 'quit' });
   return out;
+}
+
+// The vector menus (main menu, pause menu, high scores): what a key does. ev as for keyRoute; bound: the
+// key's action. Returns { action, prevent } with action one of browser, ignore, stay (cancel an automatic
+// resume), back, up, down, left, right, choose, toggle, volume (with dir), other.
+//   Browser shortcuts first. Escape: back (or stay paused while an automatic resume counts down); the
+//   arrows, Enter and Escape always work the menu; a key bound to pause or to the renderer toggle does
+//   that unless it is one of them, so such a binding may take W A S D or Space but never the menu.
+//   Escape, pause, toggle and choose need a fresh press; the arrows (and W A S D) repeat.
+export function menuKeyAction(ev, bound, { resumePending = false } = {}) {
+  if (ev.ctrl || ev.alt || ev.meta) return { action: 'browser', prevent: false };
+  const fresh = (action) => (ev.repeat ? { action: 'ignore', prevent: true } : { action, prevent: true });
+  if (ev.code === 'Escape') return fresh(resumePending ? 'stay' : 'back');
+  if (Object.hasOwn(MENU_PRIMARY, ev.code)) { const a = MENU_PRIMARY[ev.code]; return a === 'choose' ? fresh(a) : { action: a, prevent: true }; }
+  if (bound === 'pause') return fresh('back');
+  if (bound === 'toggleRenderer') return fresh('toggle');
+  if (Object.hasOwn(MENU_SECONDARY, ev.code)) { const a = MENU_SECONDARY[ev.code]; return a === 'choose' ? fresh(a) : { action: a, prevent: true }; }
+  if (Object.hasOwn(VOLUME_STEP, ev.key)) return { action: 'volume', dir: VOLUME_STEP[ev.key], prevent: true };
+  return { action: 'other', prevent: false };
 }
