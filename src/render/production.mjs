@@ -15,6 +15,7 @@ import { screenPalette, screenFrame, viewport } from './scene.mjs';
 import { STUDY_MATERIALS, studyHUDInk, studyReadable } from './fx/redux-materials.mjs';
 import { fxCss, fxHot } from './fx/fxcore.mjs';
 import { Game } from '../core/game.mjs';
+import { FRAME } from '../core/grid.mjs';
 import { ReduxStudyRenderer, studyInitialTrace, studyStep, drawStudyShell } from './fx/redux-study.mjs';
 
 export const REDUX_APPEARANCES = [['A', 'Spectral'], ['B', 'Glass'], ['C', 'Rails']];
@@ -113,7 +114,7 @@ export class ProductionDisplay extends Display {
   // dim false: the menu is the screen's own (the main menu), drawn over it as it is.
   // as / appearance: draw as that renderer (evidence and the settings preview), else the one shown.
   drawPauseMenu(ctx, screen, byRole, { dim = true, as = this.renderer, appearance = this.appearance } = {}) {
-    const v = viewport(ctx.canvas.width, ctx.canvas.height, screenFrame(screen)), redux = as === 'redux';
+    const v = viewport(ctx.canvas.width, ctx.canvas.height, screen ? screenFrame(screen) : FRAME), redux = as === 'redux';
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -122,7 +123,7 @@ export class ProductionDisplay extends Display {
     const ink = redux ? menuInk(appearance) : MENU_CLASSIC, halo = redux && !this.reduxOptions().reduced;
     ctx.lineCap = redux ? 'round' : 'square'; ctx.lineJoin = redux ? 'round' : 'miter';
     for (const [role, l] of Object.entries(byRole)) {
-      const passes = halo && role !== 'disabled' && role !== 'hint' ? [[fxCss(ink[role], 0.16), 4.2], [fxCss(ink[role]), 1.5]] : [[fxCss(ink[role]), redux ? 1.4 : Math.max(1 / v.scale, 1)]];
+      const passes = halo && role !== 'disabled' && role !== 'hint' && role !== 'help' && role !== 'body' ? [[fxCss(ink[role], 0.16), 4.2], [fxCss(ink[role]), 1.5]] : [[fxCss(ink[role]), redux ? 1.4 : Math.max(1 / v.scale, 1)]];
       for (const [color, width] of passes) {
         ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
         for (let i = 0; i < l.length; i += 4) { ctx.moveTo(l[i], l[i + 1]); ctx.lineTo(l[i + 2], l[i + 3]); }
@@ -135,11 +136,11 @@ export class ProductionDisplay extends Display {
 
 // Menu colours. Classic: the original menus' plain hues (yellow heads, cyan entries, white for the
 // choice). Redux: the appearance's material, kept readable on black (redux-materials.mjs).
-const MENU_CLASSIC = { title: [255, 221, 0], selected: [255, 255, 255], label: [0, 204, 255], value: [140, 230, 255], arrow: [255, 221, 0], disabled: [80, 88, 104], message: [255, 136, 0], hint: [110, 120, 140] };
+const MENU_CLASSIC = { title: [255, 221, 0], selected: [255, 255, 255], label: [0, 204, 255], value: [140, 230, 255], arrow: [255, 221, 0], disabled: [80, 88, 104], message: [255, 136, 0], hint: [110, 120, 140], help: [150, 160, 180], body: [200, 208, 220] };
 function menuInk(style) {
   const m = STUDY_MATERIALS[style] || STUDY_MATERIALS.A;
   return { title: studyReadable(m.edge, 0.6), selected: fxHot(m.edge, 0.7), label: studyHUDInk(style, m.near), value: studyHUDInk(style, m.third), arrow: studyReadable(m.third, 0.6),
-    disabled: [80, 88, 104], message: studyReadable(m.far, 0.5), hint: [110, 120, 140] };
+    disabled: [80, 88, 104], message: studyReadable(m.far, 0.5), hint: [110, 120, 140], help: studyHUDInk(style, m.third), body: studyHUDInk(style, m.near) };
 }
 
 // Decorative-effects fallback (M6B): engages once the frame interval has averaged above limitMs for

@@ -10,262 +10,41 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:#000;color:var(--ink);font:15px/1.45 ui-monospace,Menlo,Consolas,monospace}
 body{display:flex;flex-direction:column;align-items:center}
-#stage{position:relative;width:min(100vw,calc((100vh - 4.5rem) * 4 / 3));aspect-ratio:4/3;max-height:calc(100vh - 4.5rem)}
+#stage{position:relative;width:min(100vw,calc((100vh - 2.5rem) * 4 / 3));aspect-ratio:4/3;max-height:calc(100vh - 2.5rem)}
 canvas{display:block;width:100%;height:100%;background:#000;outline:none;touch-action:none;cursor:crosshair}
-#overlay{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);padding:1rem;overflow:auto}
-#overlay[hidden]{display:none}
-/* The options window uses the whole browser window, its sections in as many columns as fit (each at least 22rem), so it needs no scrolling where the screen allows. */
-#panel{width:100%;background:var(--panel);border:1px solid var(--edge);padding:1.1rem 1.4rem;max-height:100%;overflow:auto;box-sizing:border-box}
-#panel-columns{columns:18rem auto;column-gap:1.25rem}
-#panel .row{margin:.3rem 0;gap:.4rem .9rem}
-#panel fieldset{margin:0 0 .5rem;padding:.25rem .65rem .4rem}
-#panel p{margin:.35rem 0}
-#panel button,#panel select{padding:.3rem .55rem}
-#how-to-play{margin:0 0 .6rem}
-#panel-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 1.25rem}
-#panel-head h1{margin:0}
-#panel-head p{flex:1 1 24rem;margin:.2rem 0}
-@media (min-width:60rem){#overlay{padding:.5rem}#panel{padding:.8rem 1.2rem}}
-#panel label:has(>input[type=checkbox]){flex-wrap:nowrap;align-items:flex-start}
-#panel label>input[type=checkbox]{margin-top:.2rem}
-#panel table.keys{width:100%}
-#panel table.keys button{min-width:4.5rem;width:100%;padding:.25rem .4rem}
-#panel table.keys th,#panel table.keys td{padding:.1rem .3rem}
-#panel table.keys caption{text-align:left}
-#panel-columns fieldset{box-decoration-break:clone;-webkit-box-decoration-break:clone}
-#panel-columns .row,#panel-columns table,#panel-columns label,#panel-columns li,#panel-columns p,#panel-columns details,#panel-columns h2{break-inside:avoid}
-#panel-columns legend,#panel-columns h2{break-after:avoid}
-#panel-columns>:first-child{margin-top:0}
-h1{font-size:1.25rem;letter-spacing:.12em;text-transform:uppercase;margin:0 0 .5rem;color:var(--accent);font-weight:600}
-p{margin:.5rem 0;color:var(--dim)}
-.hint{font-size:.8rem}
-dl{display:grid;grid-template-columns:auto 1fr;gap:.15rem 1rem;margin:.75rem 0;font-size:.9rem}
-dt{color:var(--ink)}dd{margin:0;color:var(--dim)}
-.row{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin:.75rem 0}
-label{display:flex;gap:.4rem;align-items:center;font-size:.9rem;color:var(--dim)}
-button,select{font:inherit;color:var(--ink);background:#1a2130;border:1px solid #47516a;padding:.4rem .7rem}
-button:disabled{opacity:.5}
-[hidden]{display:none !important}
-fieldset{border:1px solid var(--edge);padding:.4rem .75rem .6rem;margin:.75rem 0;min-width:0}
-select{max-width:100%}
-label{flex-wrap:wrap;max-width:100%}
-legend{color:var(--ink);font-weight:600;padding:0 .3rem}
-table.keys{border-collapse:collapse;font-size:.85rem;margin:.4rem 0}
-table.keys th,table.keys td{padding:.15rem .5rem;text-align:left;color:var(--dim)}
-table.keys button{min-width:7rem}
-@media (max-width:30rem){#overlay{position:fixed;padding:.5rem}#panel{padding:1rem .8rem}table.keys{width:100%;table-layout:fixed}table.keys th{width:40%;overflow-wrap:anywhere}table.keys button{min-width:0;width:100%;padding:.4rem .3rem}}
+canvas:focus-visible{outline:2px solid #8bd5ff;outline-offset:-2px}
+footer{width:min(100vw,60rem);padding:.4rem .75rem;font-size:.8rem;color:var(--dim);display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap;align-items:baseline}
+footer button{font:inherit;font-size:.8rem;color:#8bd5ff;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+footer button:focus-visible{outline:2px solid #8bd5ff;outline-offset:2px}
 #info{color:var(--accent)}
-h2{font-size:.9rem;margin:.6rem 0 .2rem;color:var(--ink);font-weight:600}
-ul.slots{list-style:none;margin:.2rem 0;padding:0}
-ul.slots li{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.3rem 0;font-size:.85rem;color:var(--dim)}
-fieldset:disabled{opacity:.6}
-input[type=range]{width:7rem;accent-color:var(--accent)}
-#audio-state{font-size:.8rem;color:var(--dim)}
-#status{color:var(--accent);min-height:1.2em}
-#storage-note{color:var(--accent)}
-#primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600;padding:.5rem 1.4rem;letter-spacing:.06em}
-button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid #8bd5ff;outline-offset:2px}
-details{margin-top:.75rem;font-size:.85rem;color:var(--dim)}
-summary{cursor:pointer;color:var(--ink)}
-pre{white-space:pre-wrap;font-size:.75rem;max-height:14rem;overflow:auto;border:1px solid var(--edge);padding:.5rem}
-footer{width:min(100vw,60rem);padding:.4rem .75rem;font-size:.8rem;color:var(--dim);display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap}
 a{color:#8bd5ff}
-#renderer-toast{position:absolute;top:.5rem;right:.6rem;z-index:1;pointer-events:none;font-size:.8rem;padding:.1rem .5rem;color:var(--ink);background:rgba(0,0,0,.6);border:1px solid var(--edge)}
-#display-preview{display:block;width:100%;max-width:12rem;aspect-ratio:4/3;height:auto;margin:.2rem 0;background:#000;border:1px solid var(--edge);cursor:default}
-#renderer-state{color:var(--ink)}
+/* Credits and licences: the notices the licences ask for, in a plain window (not settings). */
+#credits{max-width:min(48rem,94vw);max-height:90vh;background:var(--panel);color:var(--ink);border:1px solid var(--edge);padding:1rem 1.3rem}
+#credits::backdrop{background:rgba(0,0,0,.75)}
+#credits h1{font-size:1.1rem;letter-spacing:.12em;text-transform:uppercase;margin:0 0 .5rem;color:var(--accent);font-weight:600}
+#credits p{margin:.5rem 0;color:var(--dim);font-size:.9rem}
+#credits details{margin-top:.6rem;font-size:.85rem;color:var(--dim)}
+#credits summary{cursor:pointer;color:var(--ink)}
+#credits pre{white-space:pre-wrap;font-size:.75rem;max-height:14rem;overflow:auto;border:1px solid var(--edge);padding:.5rem}
+#credits button{font:inherit;color:#111;background:var(--accent);border:1px solid var(--accent);padding:.35rem 1.1rem;font-weight:600}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 </style>
 </head>
 <body>
 <div id="stage">
-  <canvas id="screen" width="640" height="480" tabindex="0" aria-label="Arashi playfield"></canvas>
-  <div id="renderer-toast" role="status" aria-live="polite" hidden></div>
+  <canvas id="screen" width="640" height="480" tabindex="0" aria-label="Arashi Redux: the game and its menus. Arrow keys, mouse or gamepad move through the menus; Enter, a click or A chooses; Escape goes back."></canvas>
+  <p id="renderer-toast" class="sr-only" role="status" aria-live="polite"></p>
   <p id="menu-live" class="sr-only" role="status" aria-live="polite"></p>
-  <div id="overlay">
-    <div id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-heading" aria-describedby="panel-text">
-      <div id="panel-head"><h1 id="panel-heading">Arashi Redux</h1>
-      <p id="panel-text"></p></div>
-      <div class="row"><button id="primary" type="button">Start</button>
-        <button id="save-game" type="button" hidden>Save game</button>
-        <button id="suspend-run" type="button" hidden aria-describedby="suspend-reason">Suspend run</button>
-        <button id="restart-game" type="button" hidden>Restart</button>
-        <button id="end-game" type="button" hidden>End game</button></div>
-      <p id="suspend-reason" class="hint"></p>
-      <div class="row" id="confirm-row" role="group" aria-labelledby="confirm-text" hidden>
-        <span id="confirm-text"></span>
-        <button id="confirm-yes" type="button">Yes, reset</button>
-        <button id="confirm-no" type="button">Cancel</button>
-      </div>
-      <p id="status" role="status"></p>
-      <p id="storage-note" class="hint" role="status" hidden></p>
-      <div id="panel-columns">
-      <details id="how-to-play"><summary>How to play: moving, firing, menus, high score, volume, display</summary>
-      <dl>
-        <dt>Move</dt><dd>Mouse (captured on Start; or hold the left button and drag), wheel, keys or gamepad (stick or D-pad). By default right moves the ship right along the bottom of the field, where it starts; the original rotary setting ("right" turns clockwise) is under Controls.</dd>
-        <dt>Fire, superzapper, pause</dt><dd>See Controls below (defaults: Space / left button, E / right button, P / middle button). Escape always pauses. Holding fire repeats, as in the original.</dd>
-        <dt>Classic / Redux</dt><dd>R (Toggle Classic / Redux under Controls) switches the picture at once, in play, between levels or on the title: the game itself is not affected.</dd>
-        <dt>Title / level select</dt><dd>Click, any key or A: on. Q, Return or B: back. Level select scrolls with the mouse, wheel, left / right keys or D-pad.</dd>
-        <dt>High score</dt><dd>Type up to five letters, or turn the letter ring (mouse, wheel or D-pad) and click or press A; B deletes; Return or Start finishes.</dd>
-        <dt>Volume</dt><dd>- and + (as in the original), or the sound settings below.</dd>
-        <dt>Display</dt><dd>Classic is the original renderer. Redux redraws the same game in one of three appearances: Spectral, Glass or Rails, on a backdrop of your choice. "Original look" gives the exact 1.1.1 presentation. Reduce motion stops decorative movement; Reduce flashing never hides anything, it only changes how fast colours may change. Neither is a guarantee for photosensitive players.</dd>
-      </dl>
-      <p class="hint">The original's rotary control works like an arcade spinner: "clockwise" is leftward along the bottom of the field, where the ship starts. For that, pick "right turns clockwise" and untick "right moves right" for the keys.</p>
-      </details>
-      <fieldset id="shell-options">
-        <legend>Game</legend>
-        <div class="row">
-          <label>Mode <select id="game-mode">
-            <option value="0">Arcade (original default)</option>
-            <option value="1">Practice: start on any odd level, counters shown, own score table</option>
-          </select></label>
-          <label><input id="fuse-scores" type="checkbox" checked> Show Fuseball scores</label>
-        </div>
-        <div class="row">
-          <label>Arcade progress <select id="progression">
-            <option value="saved">Remember the highest level completed (default)</option>
-            <option value="session">Original: last game only, forgotten when the page closes</option>
-          </select></label>
-          <button id="reset-progress" type="button">Reset Arcade progress…</button>
-          <button id="reset-stats" type="button">Reset statistics…</button>
-        </div>
-        <p id="progress-text" class="hint"></p>
-        <h2 id="suspend-heading">Suspended runs</h2>
-        <ul id="suspend-list" class="slots" aria-labelledby="suspend-heading"></ul>
-        <p class="hint">Suspend run (pause menu) keeps the whole game, one per mode, to continue exactly where it was, once. Save game keeps only level, score and ships.</p>
-      </fieldset>
-      <fieldset id="control-options">
-        <legend>Controls</legend>
-        <div class="row">
-          <label>Keys <select id="control-preset">
-            <option value="modern">Modern: arrows or A / D, Space fire, E zap, P pause (default)</option>
-            <option value="original">Original: Z right, Shift left, comma fire, Space zap</option>
-            <option value="custom">Custom</option>
-          </select></label>
-          <button id="restore-controls" type="button">Restore default controls</button>
-        </div>
-        <table id="key-table" class="keys">
-          <caption class="hint">Change, then press a key (Escape cancels). One action per key; Ctrl, Alt / Option and Cmd stay with the browser.</caption>
-          <thead><tr><th scope="col">Action</th><th scope="col">Key 1</th><th scope="col">Key 2</th></tr></thead>
-          <tbody></tbody>
-        </table>
-        <div class="row">
-          <label>Left button <select id="mouse-0" data-button="0"></select></label>
-          <label>Middle button <select id="mouse-1" data-button="1"></select></label>
-          <label>Right button <select id="mouse-2" data-button="2"></select></label>
-        </div>
-        <div class="row">
-          <label>Mouse <select id="mouse-mode">
-            <option value="left-clockwise">Rotary: left turns clockwise, right moves right at the bottom (default)</option>
-            <option value="right-clockwise">Rotary: right turns clockwise (original)</option>
-            <option value="up-clockwise">Rotary: up turns clockwise</option>
-            <option value="down-clockwise">Rotary: down turns clockwise</option>
-            <option value="directional">Directional: ship follows the mouse (easier)</option>
-          </select></label>
-          <label>Sensitivity <select id="sensitivity">
-            <option value="2">Very low</option><option value="3">Low</option>
-            <option value="4" selected>Medium (original default)</option><option value="7">High</option>
-          </select></label>
-        </div>
-        <div class="row">
-          <label><input id="reverse-keys" type="checkbox" checked> Keyboard / gamepad: right moves right at the bottom (default; untick for the original clockwise "right")</label>
-          <label><input id="wheel" type="checkbox" checked> Wheel moves the ship</label>
-          <label><input id="reverse-wheel" type="checkbox"> Reverse the wheel</label>
-          <label>Autofire <select id="autofire">
-            <option value="off">Off (default)</option>
-            <option value="toggle">Toggle: a fire press (key, mouse or gamepad) starts or stops firing</option>
-            <option value="always">Always: fire whenever possible</option>
-          </select></label>
-        </div>
-        <p id="controls-status" class="hint" role="status"></p>
-      </fieldset>
-      <fieldset id="pad-options">
-        <legend>Gamepad</legend>
-        <div class="row">
-          <label><input id="pad-enabled" type="checkbox" checked> Use a gamepad</label>
-          <label>Dead zone <input id="pad-dead-zone" type="range" min="0.05" max="0.9" step="0.05" value="0.3"></label>
-          <label>Fire <select id="pad-fire" data-action="fire"></select></label>
-          <label>Superzapper <select id="pad-zap" data-action="zap"></select></label>
-          <label>Pause <select id="pad-pause" data-action="pause"></select></label>
-        </div>
-        <p id="pad-status" class="hint" role="status">No gamepad found. Press a button on it to wake it.</p>
-      </fieldset>
-      <fieldset id="play-options">
-        <legend>Play and accessibility</legend>
-        <div class="row">
-          <label><input id="hud-info" type="checkbox"> Show enemies left and superzapper state below the screen</label>
-          <label><input id="auto-resume" type="checkbox"> Resume by itself one second after the window comes back (pausing by hand still needs Resume)</label>
-        </div>
-      </fieldset>
-      <fieldset id="display-options">
-        <legend>Display</legend>
-        <p id="renderer-state" class="hint" role="status"></p>
-        <div class="row">
-          <label>Redux appearance <select id="appearance">
-            <option value="A">Spectral</option>
-            <option value="B">Glass</option>
-            <option value="C">Rails</option>
-          </select></label>
-          <label>Redux background <select id="redux-background">
-            <option value="black">Black (default)</option>
-            <option value="stars">Deep-space starfield</option>
-            <option value="nebula">Nebula clouds</option>
-            <option value="aurora">Ion aurora</option>
-          </select></label>
-        </div>
-        <canvas id="display-preview" width="320" height="240" aria-label="Preview of the selected Redux appearance"></canvas>
-        <div class="row">
-          <label>Classic background <select id="background">
-            <option value="dynamic">Dynamic: level colour and rim echoes (default)</option>
-            <option value="subtle">Subtle</option>
-            <option value="black">Black (original)</option>
-          </select></label>
-          <label>Reduce motion <select id="reduce-motion">
-            <option value="auto">Auto: as the system asks (default)</option>
-            <option value="on">On: no decorative motion, trails or added flashes</option>
-          </select></label>
-          <label>Reduce flashing <select id="reduce-flashing">
-            <option value="auto">Auto: no full-screen flashes when reduced motion is on</option>
-            <option value="strict">No full-screen flashes</option>
-            <option value="on">Gentle: flashes fade in and out</option>
-            <option value="off">Off: flashes as in the original</option>
-          </select></label>
-          <label><input id="decor-fallback" type="checkbox" checked> Lighten Redux decorations if the frame rate drops</label>
-          <label>Title <select id="title-treatment">
-            <option value="outline">Arashi Redux (default)</option>
-            <option value="classic">Original Arashi title</option>
-            <option value="rule">Alternative A: rule + small REDUX</option>
-            <option value="segment">Alternative C: segment-style REDUX</option>
-          </select></label>
-        </div>
-        <div class="row">
-          <button id="preset-original" type="button">Original look</button>
-          <button id="preset-default" type="button">Restore display defaults</button>
-        </div>
-      </fieldset>
-      <fieldset id="sound-options" class="row">
-        <legend>Sound</legend>
-        <label>Master <input id="master-volume" type="range" min="0" max="100" step="1" value="70"></label>
-        <label>Effects <input id="sfx-volume" type="range" min="0" max="100" step="1" value="100"></label>
-        <label><input id="muted" type="checkbox"> Mute</label>
-        <label><input id="loud-sounds" type="checkbox" checked> Loud sounds (original default)</label>
-        <label>Sounds <select id="sound-set">
-          <option value="original">Original Arashi sounds (default)</option>
-          <option value="authored">New effects made for Arashi Redux</option>
-        </select></label>
-        <label>Mixing <select id="audio-mixing">
-          <option value="classic">Classic: two channels with the original priorities</option>
-          <option value="layered">Layered: every sound plays (not original)</option>
-        </select></label>
-        <label>Sound check <select id="sound-check"></select></label> <button id="sound-play" type="button">Play</button>
-        <span id="audio-state" role="status"></span>
-      </fieldset>
-      <details>
-        <summary>Credits and licences</summary>
-        <p>Arashi Redux is a browser port of the Macintosh game Arashi (Project STORM) by Juri Munkki with Mike Zimmerman, Chris Yaryan, Janne Frösén, Hannu Aronsson and Sampo Kellomäki. Field shapes, colour tables, explosion tables, the level script, the title and game-over logos, the title pages and messages, the sound effects, the default score tables, the demo recordings and the game rules come from the original source archive (<a href="https://github.com/pulkomandy/Arashi/tree/9478ac6a1786c46b23c122a8f414b0e552576f41">pulkomandy/Arashi at 9478ac6</a>), used under the MIT licence below.</p>
-        <p>The original sound effects come from the same archive (resource SKIT 1002, as the shipped Arashi 1.1.1 plays them) and are used under its MIT licence below. The alternative "new effects" are made by this page from written recipes for Arashi Redux.</p>
-        <p>The segment character tables are adapted from <a href="https://github.com/stephank/arashi-js/tree/cb8c908591e8c73cd23508d177c9803325b7d12b">ArashiJS</a>, © 2010 Stéphan Kochen, GNU GPL version 2.</p>
-        <p>Arashi Redux itself is free software under the GNU General Public License, version 2 only, with no warranty. This file is built from readable source; the complete source, build script and tests are in the project repository (<a href="https://github.com/Retro-Redux/Arashi-Redux">Retro-Redux/Arashi-Redux</a>), and the script inside this page is that source, unminified.</p>
-        <details><summary>Original Arashi licence (MIT)</summary><pre>The MIT License (MIT)
+</div>
+<footer><span id="note"></span><span id="info" aria-live="off"></span><button id="credits-open" type="button">Credits and licences</button><span>M6B candidate build · not a release</span></footer>
+<dialog id="credits" aria-labelledby="credits-heading">
+  <form method="dialog">
+    <h1 id="credits-heading">Credits and licences</h1>
+    <p>Arashi Redux is a browser port of the Macintosh game Arashi (Project STORM) by Juri Munkki with Mike Zimmerman, Chris Yaryan, Janne Frösén, Hannu Aronsson and Sampo Kellomäki. Field shapes, colour tables, explosion tables, the level script, the title and game-over logos, the title pages and messages, the sound effects, the default score tables, the demo recordings and the game rules come from the original source archive (<a href="https://github.com/pulkomandy/Arashi/tree/9478ac6a1786c46b23c122a8f414b0e552576f41">pulkomandy/Arashi at 9478ac6</a>), used under the MIT licence below.</p>
+    <p>The original sound effects come from the same archive (resource SKIT 1002, as the shipped Arashi 1.1.1 plays them) and are used under its MIT licence below. The alternative "new effects" are made by this page from written recipes for Arashi Redux.</p>
+    <p>The segment character tables are adapted from <a href="https://github.com/stephank/arashi-js/tree/cb8c908591e8c73cd23508d177c9803325b7d12b">ArashiJS</a>, © 2010 Stéphan Kochen, GNU GPL version 2.</p>
+    <p>Arashi Redux itself is free software under the GNU General Public License, version 2 only, with no warranty. This file is built from readable source; the complete source, build script and tests are in the project repository (<a href="https://github.com/Retro-Redux/Arashi-Redux">Retro-Redux/Arashi-Redux</a>), and the script inside this page is that source, unminified.</p>
+    <details><summary>Original Arashi licence (MIT)</summary><pre>The MIT License (MIT)
 
 Copyright (c) 1992-1993, Juri Munkki
 
@@ -285,7 +64,7 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre></details>
-        <details><summary>GNU General Public License, version 2</summary><pre>GNU GENERAL PUBLIC LICENSE
+    <details><summary>GNU General Public License, version 2</summary><pre>GNU GENERAL PUBLIC LICENSE
                        Version 2, June 1991
 
  Copyright (C) 1989, 1991 Free Software Foundation, Inc.,
@@ -624,12 +403,9 @@ proprietary programs.  If your program is a subroutine library, you may
 consider it more useful to permit linking proprietary applications with the
 library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.</pre></details>
-      </details>
-      </div>
-    </div>
-  </div>
-</div>
-<footer><span id="note"></span><span id="info" aria-live="off"></span><span>M6B candidate build · not a release</span></footer>
+    <p><button type="submit" autofocus>Close</button></p>
+  </form>
+</dialog>
 <script>
 // Arashi Redux, M6B candidate (Classic and Redux). Licensed under the GNU GPL version 2 only; see "Credits and licences".
 // Built by tools/build.mjs from the modules named below. Do not edit this file; edit src/ and rebuild.
@@ -6670,6 +6446,7 @@ class ReduxStudyRenderer extends VectorFieldRenderer {
 
 
 
+
 const REDUX_APPEARANCES = [['A', 'Spectral'], ['B', 'Glass'], ['C', 'Rails']];
 const appearanceName = (key) => (REDUX_APPEARANCES.find(([k]) => k === key) || REDUX_APPEARANCES[0])[1];
 // The backdrops the owner kept (the study's Atmospheric horizon and variant D are retired).
@@ -6766,7 +6543,7 @@ class ProductionDisplay extends Display {
   // dim false: the menu is the screen's own (the main menu), drawn over it as it is.
   // as / appearance: draw as that renderer (evidence and the settings preview), else the one shown.
   drawPauseMenu(ctx, screen, byRole, { dim = true, as = this.renderer, appearance = this.appearance } = {}) {
-    const v = viewport(ctx.canvas.width, ctx.canvas.height, screenFrame(screen)), redux = as === 'redux';
+    const v = viewport(ctx.canvas.width, ctx.canvas.height, screen ? screenFrame(screen) : FRAME), redux = as === 'redux';
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -6775,7 +6552,7 @@ class ProductionDisplay extends Display {
     const ink = redux ? menuInk(appearance) : MENU_CLASSIC, halo = redux && !this.reduxOptions().reduced;
     ctx.lineCap = redux ? 'round' : 'square'; ctx.lineJoin = redux ? 'round' : 'miter';
     for (const [role, l] of Object.entries(byRole)) {
-      const passes = halo && role !== 'disabled' && role !== 'hint' ? [[fxCss(ink[role], 0.16), 4.2], [fxCss(ink[role]), 1.5]] : [[fxCss(ink[role]), redux ? 1.4 : Math.max(1 / v.scale, 1)]];
+      const passes = halo && role !== 'disabled' && role !== 'hint' && role !== 'help' && role !== 'body' ? [[fxCss(ink[role], 0.16), 4.2], [fxCss(ink[role]), 1.5]] : [[fxCss(ink[role]), redux ? 1.4 : Math.max(1 / v.scale, 1)]];
       for (const [color, width] of passes) {
         ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
         for (let i = 0; i < l.length; i += 4) { ctx.moveTo(l[i], l[i + 1]); ctx.lineTo(l[i + 2], l[i + 3]); }
@@ -6788,11 +6565,11 @@ class ProductionDisplay extends Display {
 
 // Menu colours. Classic: the original menus' plain hues (yellow heads, cyan entries, white for the
 // choice). Redux: the appearance's material, kept readable on black (redux-materials.mjs).
-const MENU_CLASSIC = { title: [255, 221, 0], selected: [255, 255, 255], label: [0, 204, 255], value: [140, 230, 255], arrow: [255, 221, 0], disabled: [80, 88, 104], message: [255, 136, 0], hint: [110, 120, 140] };
+const MENU_CLASSIC = { title: [255, 221, 0], selected: [255, 255, 255], label: [0, 204, 255], value: [140, 230, 255], arrow: [255, 221, 0], disabled: [80, 88, 104], message: [255, 136, 0], hint: [110, 120, 140], help: [150, 160, 180], body: [200, 208, 220] };
 function menuInk(style) {
   const m = STUDY_MATERIALS[style] || STUDY_MATERIALS.A;
   return { title: studyReadable(m.edge, 0.6), selected: fxHot(m.edge, 0.7), label: studyHUDInk(style, m.near), value: studyHUDInk(style, m.third), arrow: studyReadable(m.third, 0.6),
-    disabled: [80, 88, 104], message: studyReadable(m.far, 0.5), hint: [110, 120, 140] };
+    disabled: [80, 88, 104], message: studyReadable(m.far, 0.5), hint: [110, 120, 140], help: studyHUDInk(style, m.third), body: studyHUDInk(style, m.near) };
 }
 
 // Decorative-effects fallback (M6B): engages once the frame interval has averaged above limitMs for
@@ -6949,43 +6726,93 @@ class TitleBrand {
 
 // ---- src/shell/pausemenu.mjs ----
 // SPDX-License-Identifier: GPL-2.0-only
-// The in-game pause menu (M6B, owner direction 2026-12-19): a short arcade-style menu drawn on the
-// playfield in the game's own 14-segment vector lettering, like the title and the level select, instead
-// of the full options window. Pure: rows, selection and layout only; the page supplies what each row
-// shows and does, and draws the layout (render/production.mjs drawPauseMenu).
+// The vector menus (M6B, owner direction 2026-12-19/20): short arcade-style menus drawn on the playfield
+// in the game's own 14-segment vector lettering, like the title and the level select. One class serves
+// the pause menu, the main menu, every settings menu, confirmations and status screens. Pure: rows,
+// selection and layout only; the page supplies what each row shows and does, and draws the layout
+// (render/production.mjs drawPauseMenu).
 //
-// Rows: { id, label, values? (list of [value, text]), get?() -> value, set?(value), act?(),
-//         disabled?() -> reason or '' }.
+// Rows: { id, label, values? (list of [value, text]), get?() -> value, set?(value), show?() -> text,
+//         act?(), disabled?() -> reason or '', help? (text, or a function of nothing giving it),
+//         slots?() -> [text, text] (a key row: two key slots, left / right choose one) }.
 // A row with values changes with left / right (or a click on its arrows); a row with act runs on
-// Enter, Space, A or a click. Disabled rows stay selectable and say why when chosen.
+// Enter, Space, A or a click (a row with both changes with left / right and acts on Enter). Disabled
+// rows stay selectable and say why when chosen.
+// Options: title (or null; drawn 36 above top), body (lines of small text from top down, rows after
+// them; an array or a function giving one), top, labelX, valueX, visible (rows shown at once; more
+// scroll), slotX (the two key-slot columns).
 
 
 const MENU_SCALE = 3;                        // segment scale: characters 12 px apart, 16 px tall
-const STEP = MENU_SCALE * 3 + 3, ROW = 24;
+const STEP = MENU_SCALE * 3 + 3, ROW = 24, SMALL = MENU_SCALE - 1, BODY_ROW = 15;
+const MESSAGE_CHARS = 66;                    // small lettering across the frame (9 px a character)
+const HELP_Y = 446, HINT_Y = 470;
+
+// Only what the 14-segment font draws: upper-case letters, digits and $()+,-./<=>?@[\]^_ (VA14Segment).
+// Anything else becomes the nearest readable form or a space.
+function vectorText(s) {
+  return String(s).toUpperCase().replace(/(\d):(\d)/g, '$1.$2').replace(/[:;]/g, ' -').replace(/%/g, ' PCT').replace(/[!]/g, '.').replace(/['"`‘’“”]/g, '')
+    .replace(/…/g, '...').replace(/[–—]/g, '-').replace(/·/g, '-').replace(/[^0-9A-Z $()+,\-./<=>?@[\\\]^_]/g, ' ').replace(/ {2,}/g, ' ').trim();
+}
+
+// Words into lines of at most n characters.
+function wrapText(text, n = MESSAGE_CHARS) {
+  const out = [];
+  let line = '';
+  for (const w of vectorText(text).split(' ')) {
+    if (!w) continue;
+    if (line && line.length + 1 + w.length > n) { out.push(line); line = ''; }
+    line = line ? line + ' ' + w : w.slice(0, n);
+  }
+  if (line) out.push(line);
+  return out.map((l) => l.replace(/([^.])\.$/, '$1'));   // a closing full stop draws as a stray tick
+}
 
 class PauseMenu {
   // place: { title ('PAUSED', or null for none), top (first row's baseline), labelX, valueX }. The main
   // menu uses the same rows and lettering, lower down under the logo, without a title.
-  constructor(rows, { title = 'PAUSED', top = 128, labelX = 130, valueX = 340 } = {}) {
-    this.rows = rows; this.index = 0; this.message = ''; this.hint = '';
-    this.title = title; this.top = top; this.labelX = labelX; this.valueX = valueX;
+  constructor(rows, { title = 'PAUSED', top = 128, labelX = 130, valueX = 340, body = null, visible = 0, slotX = [300, 470] } = {}) {
+    this.rows = rows; this.index = 0; this.slot = 0; this.first = 0; this.message = ''; this.hint = '';
+    this.title = title; this.top = top; this.labelX = labelX; this.valueX = valueX; this.body = body; this.visible = visible; this.slotX = slotX;
+    this.capture = null;                             // { index, slot } while a key row waits for a key
   }
   // Replace the rows (a row may come and go), keeping the selected row where it still exists.
-  setRows(rows) { const id = this.row && this.row.id; this.rows = rows; const i = rows.findIndex((r) => r.id === id); this.index = i < 0 ? 0 : i; }
+  setRows(rows) { const id = this.row && this.row.id; this.rows = rows; const i = rows.findIndex((r) => r.id === id); this.index = i < 0 ? 0 : i; this.keepInView(); }
 
-  open(message = '') { this.index = 0; this.message = message; }
+  open(message = '') { this.index = 0; this.slot = 0; this.first = 0; this.message = message; this.capture = null; }
   get row() { return this.rows[this.index]; }
-  move(dir) { const n = this.rows.length; this.index = (this.index + dir + n) % n; this.message = ''; return this.row; }
-  select(index) { if (index >= 0 && index < this.rows.length && index !== this.index) { this.index = index; this.message = ''; } return this.row; }
+  get bodyLines() { const b = typeof this.body === 'function' ? this.body() : this.body; return (b || []).flatMap((t) => wrapText(t)); }
+  move(dir) {
+    const n = this.rows.length;
+    if (!n) return null;
+    this.index = (this.index + dir + n) % n; this.message = ''; this.keepInView();
+    return this.row;
+  }
+  select(index) { if (index >= 0 && index < this.rows.length && index !== this.index) { this.index = index; this.message = ''; this.keepInView(); } return this.row; }
+  keepInView() {
+    if (!this.visible || this.rows.length <= this.visible) { this.first = 0; return; }
+    if (this.index < this.first) this.first = this.index;
+    if (this.index >= this.first + this.visible) this.first = this.index - this.visible + 1;
+    this.first = Math.max(0, Math.min(this.first, this.rows.length - this.visible));
+  }
+  // Rows on screen: [from, to).
+  get shown() { const to = this.visible ? Math.min(this.rows.length, this.first + this.visible) : this.rows.length; return [this.visible ? this.first : 0, to]; }
 
   valueOf(row) {
+    if (!row) return null;
+    if (row.slots) return row.slots().join(', ');
     if (!row.values) return null;
+    if (row.show) return row.show();
     const v = row.get(), hit = row.values.find(([k]) => k === v);
     return hit ? hit[1] : String(v);
   }
-  // Left / right on a value row: the next value (wrapping). Returns true if something changed.
+  helpOf(row) { const h = row && row.help; return h ? (typeof h === 'function' ? h() : h) || '' : ''; }
+  // Left / right on a value row: the next value (wrapping); on a key row: the other slot. Returns true
+  // if something changed.
   change(dir) {
     const row = this.row;
+    if (!row) return false;
+    if (row.slots) { const s = dir < 0 ? 0 : 1; if (s === this.slot) return false; this.slot = s; this.message = ''; return true; }
     if (!row.values) return false;
     const why = row.disabled && row.disabled();
     if (why) { this.message = why; return false; }
@@ -6995,44 +6822,77 @@ class PauseMenu {
   }
   // Enter / click: run the row's action, or step a value row forward.
   activate() {
-    const row = this.row, why = row.disabled && row.disabled();
+    const row = this.row;
+    if (!row) return false;
+    const why = row.disabled && row.disabled();
     if (why) { this.message = why; return false; }
-    if (row.act) { row.act(); return true; }
+    if (row.act) { row.act(this.slot); return true; }
     return this.change(1);
   }
 
   // What a screen reader hears for the selected row.
   describe() {
-    const row = this.row, v = this.valueOf(row), why = row.disabled && row.disabled();
-    return row.label + (v !== null ? ': ' + v : '') + (why ? ' (not available)' : '');
+    const row = this.row;
+    if (!row) return this.bodyLines.join(' ');
+    const v = this.valueOf(row), why = row.disabled && row.disabled(), help = this.helpOf(row);
+    const value = row.slots ? `: key ${this.slot + 1}, ${row.slots()[this.slot]}. Other key: ${row.slots()[1 - this.slot]}` : v !== null ? ': ' + v : '';
+    return row.label + value + (why ? ' (not available)' : '') + (help ? '. ' + help : '');
   }
+  // Title, body and selected row, for a screen reader when the menu opens.
+  announce() { return [this.title, ...this.bodyLines].filter(Boolean).join('. ') + (this.rows.length ? '. ' + this.describe() : ''); }
 
-  // Layout in the 640 x 480 game frame. Returns { texts: [{ text, x, y, scale, role }], rows: [{ y0, y1,
-  // left: [x0, x1], right: [x0, x1] }] } where role is title, label, value, selected, disabled, arrow,
-  // message or hint; the text's lines come from textLines (lines()).
+  // Layout in the 640 x 480 game frame. Returns { texts: [{ text, x, y, scale, role }], rows: [{ index, y0,
+  // y1, left: [x0, x1], right: [x0, x1], slots: [[x0, x1], [x0, x1]] }] } where role is title, body, label,
+  // value, selected, disabled, arrow, message, help or hint; the text's lines come from textLines (lines()).
   layout() {
     const texts = [], rows = [];
-    const TOP = this.top, LABEL_X = this.labelX, VALUE_X = this.valueX;
-    if (this.title) texts.push({ text: this.title, x: centred(this.title, MENU_SCALE + 1), y: TOP - 36, scale: MENU_SCALE + 1, role: 'title' });
-    this.rows.forEach((row, i) => {
-      const y = TOP + i * ROW, sel = i === this.index, off = !!(row.disabled && row.disabled());
+    const body = this.bodyLines, LABEL_X = this.labelX, VALUE_X = this.valueX;
+    if (this.title) texts.push({ text: this.title, x: centred(this.title, MENU_SCALE + 1), y: this.top - 36, scale: MENU_SCALE + 1, role: 'title' });
+    body.forEach((line, i) => texts.push({ text: line, x: centred(line, SMALL), y: this.top + i * BODY_ROW, scale: SMALL, role: 'body' }));
+    const TOP = this.top + (body.length ? body.length * BODY_ROW + 18 : 0);
+    const [from, to] = this.shown;
+    if (from > 0) texts.push({ text: '^', x: LABEL_X - 2 * STEP, y: TOP - ROW + 4, scale: MENU_SCALE, role: 'arrow' });
+    for (let i = from; i < to; i++) {
+      const row = this.rows[i], y = TOP + (i - from) * ROW, sel = i === this.index, off = !!(row.disabled && row.disabled());
       const role = off ? 'disabled' : sel ? 'selected' : 'label';
       if (sel) texts.push({ text: '>', x: LABEL_X - 2 * STEP, y, scale: MENU_SCALE, role: 'arrow' });
-      texts.push({ text: row.label, x: LABEL_X, y, scale: MENU_SCALE, role });
-      const v = this.valueOf(row);
-      let left = null, right = null;
-      if (v !== null) {
-        const w = v.length * STEP;
-        texts.push({ text: '<', x: VALUE_X, y, scale: MENU_SCALE, role: sel ? 'arrow' : off ? 'disabled' : 'value' });
-        texts.push({ text: v, x: VALUE_X + 2 * STEP, y, scale: MENU_SCALE, role: off ? 'disabled' : sel ? 'selected' : 'value' });
-        texts.push({ text: '>', x: VALUE_X + 3 * STEP + w, y, scale: MENU_SCALE, role: sel ? 'arrow' : off ? 'disabled' : 'value' });
-        left = [VALUE_X - 6, VALUE_X + STEP + 4]; right = [VALUE_X + 2 * STEP + w, VALUE_X + 4 * STEP + w + 6];
+      texts.push({ text: vectorText(row.label), x: LABEL_X, y, scale: MENU_SCALE, role });
+      let left = null, right = null, slots = null;
+      if (row.slots) {
+        const keys = row.slots();
+        slots = this.slotX.map((x, s) => {
+          const waiting = this.capture && this.capture.index === i && this.capture.slot === s;
+          const t = waiting ? 'PRESS A KEY' : vectorText(keys[s]).slice(0, 13);
+          texts.push({ text: t, x, y, scale: MENU_SCALE, role: waiting ? 'message' : sel && this.slot === s ? 'selected' : 'value' });
+          if (sel && this.slot === s && !waiting) texts.push({ text: '>', x: x - 2 * STEP, y, scale: MENU_SCALE, role: 'arrow' });
+          return [x - 2 * STEP - 4, x + 13 * STEP];
+        });
+      } else {
+        const v = this.valueOf(row);
+        if (v !== null) {
+          const shownV = vectorText(v), w = shownV.length * STEP;
+          texts.push({ text: '<', x: VALUE_X, y, scale: MENU_SCALE, role: sel ? 'arrow' : off ? 'disabled' : 'value' });
+          texts.push({ text: shownV, x: VALUE_X + 2 * STEP, y, scale: MENU_SCALE, role: off ? 'disabled' : sel ? 'selected' : 'value' });
+          texts.push({ text: '>', x: VALUE_X + 3 * STEP + w, y, scale: MENU_SCALE, role: sel ? 'arrow' : off ? 'disabled' : 'value' });
+          left = [VALUE_X - 6, VALUE_X + STEP + 4]; right = [VALUE_X + 2 * STEP + w, VALUE_X + 4 * STEP + w + 6];
+        }
       }
-      rows.push({ y0: y + 6 - ROW, y1: y + 6, left, right });   // contiguous: the text is 16 tall, 6 under it
-    });
-    const bottom = TOP + this.rows.length * ROW;
-    if (this.message) texts.push({ text: this.message.toUpperCase(), x: centred(this.message, MENU_SCALE - 1), y: bottom + 10, scale: MENU_SCALE - 1, role: 'message' });
-    if (this.hint) texts.push({ text: this.hint, x: centred(this.hint, MENU_SCALE - 1), y: 470, scale: MENU_SCALE - 1, role: 'hint' });
+      rows.push({ index: i, y0: y + 6 - ROW, y1: y + 6, left, right, slots });   // contiguous: the text is 16 tall, 6 under it
+    }
+    const bottom = TOP + (to - from) * ROW;
+    if (to < this.rows.length) texts.push({ text: 'V', x: LABEL_X - 2 * STEP, y: bottom - 2, scale: MENU_SCALE, role: 'arrow' });
+    const help = this.helpOf(this.row);
+    const helpLines = help ? wrapText(help).slice(0, 2) : [];
+    // The message goes under the rows; if there is no room above the help and hint lines it takes their
+    // place.
+    let hint = this.hint, helpL = helpLines;
+    const msg = this.message ? wrapText(this.message).slice(0, 3) : [];
+    let my = bottom + 12;
+    const limit = helpL.length ? HELP_Y - helpL.length * 13 : HINT_Y - 13;
+    if (msg.length && my + (msg.length - 1) * 13 > limit) { my = HINT_Y - (msg.length - 1) * 13; hint = ''; helpL = []; }
+    msg.forEach((l, i) => texts.push({ text: l, x: centred(l, SMALL), y: my + i * 13, scale: SMALL, role: 'message' }));
+    helpL.forEach((l, i) => texts.push({ text: l, x: centred(l, SMALL), y: HELP_Y - (helpL.length - 1 - i) * 13, scale: SMALL, role: 'help' }));
+    if (hint) texts.push({ text: hint, x: centred(hint, SMALL), y: HINT_Y, scale: SMALL, role: 'hint' });
     return { texts, rows };
   }
 
@@ -7041,22 +6901,25 @@ class PauseMenu {
     const out = {};
     for (const t of this.layout().texts) {
       const list = out[t.role] || (out[t.role] = []);
-      // The font's < and > are angle marks (VA14Segment); the menu's arrows are drawn as chevrons.
-      if (t.text === '<' || t.text === '>') chevron(t.text === '<' ? -1 : 1, t.x, t.y, t.scale, list);
+      // The font's < and > are angle marks (VA14Segment); the menu's arrows are drawn as chevrons, and
+      // ^ / V mark rows above and below the ones shown.
+      if (t.role === 'arrow' && (t.text === '^' || t.text === 'V')) vchevron(t.text === '^' ? -1 : 1, t.x, t.y, t.scale, list);
+      else if (t.text === '<' || t.text === '>') chevron(t.text === '<' ? -1 : 1, t.x, t.y, t.scale, list);
       else textLines(t.text, t.x, t.y, t.scale, list, 636);
     }
     return out;
   }
 
-  // Which row (and which part: 'left', 'right' or 'row') a point in the game frame is on, or null.
+  // Which row (and which part: 'left', 'right', 'slot0', 'slot1' or 'row') a point in the game frame
+  // is on, or null. Also 'up' / 'down' on the scroll marks.
   hit(x, y) {
     const { rows } = this.layout();
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      if (y < r.y0 || y > r.y1 || x < 60 || x > 620) continue;
-      if (r.left && x >= r.left[0] && x <= r.left[1]) return { index: i, part: 'left' };
-      if (r.right && x >= r.right[0] && x <= r.right[1]) return { index: i, part: 'right' };
-      return { index: i, part: 'row' };
+    for (const r of rows) {
+      if (y < r.y0 || y > r.y1 || x < 40 || x > 630) continue;
+      if (r.left && x >= r.left[0] && x <= r.left[1]) return { index: r.index, part: 'left' };
+      if (r.right && x >= r.right[0] && x <= r.right[1]) return { index: r.index, part: 'right' };
+      if (r.slots) for (const s of [0, 1]) if (x >= r.slots[s][0] && x <= r.slots[s][1]) return { index: r.index, part: 'slot' + s };
+      return { index: r.index, part: 'row' };
     }
     return null;
   }
@@ -7066,6 +6929,10 @@ function chevron(dir, x, y, scale, out) {
   const u = scale + 1, tip = dir < 0 ? x : x + 2 * u, back = dir < 0 ? x + 2 * u : x;
   out.push(back, y - 4 * u, tip, y - 2 * u, tip, y - 2 * u, back, y);
 }
+function vchevron(dir, x, y, scale, out) {
+  const u = scale + 1, tip = dir < 0 ? y - 3 * u : y, back = dir < 0 ? y : y - 3 * u;
+  out.push(x, back, x + 1.5 * u, tip, x + 1.5 * u, tip, x + 3 * u, back);
+}
 
 function centred(text, scale) { return Math.max(4, 320 - (text.length * (scale * 3 + 3)) / 2); }
 
@@ -7073,9 +6940,10 @@ function centred(text, scale) { return Math.max(4, 320 - (text.length * (scale *
 // SPDX-License-Identifier: GPL-2.0-only
 // The main menu (M6B, owner direction 2026-12-19): the game opens here instead of the original's
 // start-up options dialog and title loop. The original ARASHI logo sweeps in (logo.mjs, as on the
-// title), stays, and the Redux mark follows about half a second after the sweep has finished (owner:
-// a little sooner than the first second), so the name
-// has landed first. The menu rows are drawn below it by the page (shell/pausemenu.mjs layout).
+// title) and stays. The Redux mark starts to appear half a second after ARASHI first appears (owner
+// direction 2026-12-20: not after the sweep has finished; the two animations overlap). The menu rows
+// are drawn below it by the page (shell/pausemenu.mjs layout); the settings menus and High Scores
+// replace the logo while they are up (views 'settings' and 'scores').
 // After 10 seconds without a choice a recorded demo plays (the original's four demos, chosen as the
 // title loop chooses them); any click, key or button ends it and the menu returns. A finished demo
 // returns to the menu too.
@@ -7090,8 +6958,9 @@ function centred(text, scale) { return Math.max(4, 320 - (text.length * (scale *
 
 
 
+
 const MENU_IDLE_STEPS = 200;              // 10 s at the title's 20.05 steps a second
-const REDUX_DELAY_STEPS = 10;             // about 0.5 s after the logo has finished
+const REDUX_DELAY_STEPS = 10;             // 0.5 s (20.05 steps a second) after ARASHI first appears
 const LOGO_LIFT = 90;                     // the logo and mark sit higher, the rows below them
 const LOGO_SOLID = 2;                            // LogoSweep segment state
 
@@ -7110,12 +6979,16 @@ class MainMenu {
     this.final = this.logo.segs.map((s) => [s.x, s.y - LOGO_LIFT, s.x + s.sx, s.y + s.sy - LOGO_LIFT]);
     // What the title mark (brand.mjs TitleBrand) measures: the lifted logo, every segment lit.
     this.brandLogo = { direction: HORIZONTAL, segs: this.logo.segs.map((s) => ({ x: s.x, y: s.y - LOGO_LIFT, sx: s.sx, sy: s.sy, state: LOGO_SOLID })) };
+    // The mark (TitleBrand 'outline') reveals itself left to right across the whole logo's width, and REDUX
+    // sits at the logo's right, so its first stroke shows `markLead` steps after the mark starts. The
+    // mark is started that much earlier, so REDUX is visible exactly REDUX_DELAY_STEPS after ARASHI.
+    this.markLead = markLead(this.brandLogo.segs);
     this.swept = false;
-    this.sinceLogo = 0;
+    this.sinceLogo = -1;                         // steps since the logo was first drawn (-1: not yet)
     this.idle = 0;
     this.demo = null;
     this.demoId = null;
-    this.view = 'menu';                          // or 'scores' (High Scores: no logo, no demo countdown)
+    this.view = 'menu';                          // or 'scores' (High Scores) or 'settings' (the settings menus): no logo, no demo countdown
     this.events = [];
     this.sounds = [];
     this.stepCount = 0;
@@ -7127,11 +7000,12 @@ class MainMenu {
   stepTicks() { return 3; }
   staticScene() { return this.demo ? this.demo.staticScene() : { lines: [], texts: [], numbers: [] }; }
   // For TitleBrand.step(): the logo once the mark is due, else nothing (no mark).
-  get brandSource() { return !this.demo && this.view === 'menu' && this.swept && this.sinceLogo >= REDUX_DELAY_STEPS ? { logo: this.brandLogo } : null; }
-  // High Scores and back. Back on the menu, the logo is at once, the mark a second later, the idle count
-  // from zero.
+  get brandSource() { return !this.demo && this.view === 'menu' && this.sinceLogo >= REDUX_DELAY_STEPS - this.markLead ? { logo: this.brandLogo } : null; }
+  // High Scores or the settings, and back. Back on the menu, the logo is there at once, the mark half a
+  // second later, the idle count from zero.
   showScores() { this.view = 'scores'; this.idle = 0; this.dlist.clear(); }
-  showMenu() { this.view = 'menu'; this.idle = 0; this.sinceLogo = 0; }
+  showSettings() { this.view = 'settings'; this.idle = 0; this.dlist.clear(); }
+  showMenu() { this.view = 'menu'; this.idle = 0; this.sinceLogo = this.swept ? 0 : this.sinceLogo; }
 
   // Any player input on the menu: the idle count starts again.
   wake() { this.idle = 0; }
@@ -7150,19 +7024,20 @@ class MainMenu {
       return null;
     }
     this.dlist.clear();
-    if (this.view === 'scores') { this.idle = 0; return null; }   // reading the tables is not idling
+    if (this.view !== 'menu') { this.idle = 0; return null; }   // reading the tables or the settings is not idling
     if (!this.swept) {
       if (this.stepCount === 1) this.hitBlast();
       const from = this.dlist.lines.length;
-      if (!this.logo.step(this.dlist)) this.swept = true;
+      if (!this.logo.step(this.dlist)) { this.swept = true; this.justSwept = this.stepCount; }
       const l = this.dlist.lines;
       for (let i = from; i < l.length; i += 5) { l[i + 1] -= LOGO_LIFT; l[i + 3] -= LOGO_LIFT; }
       for (let i = 0; i < this.dlist.pixels.length; i += 3) this.dlist.pixels[i + 1] -= LOGO_LIFT;
+      if (this.sinceLogo >= 0 || l.length > from) this.sinceLogo++;   // counts from the first step that draws the logo
     }
     if (this.swept) {
       this.dlist.color = 0;
       for (const [x1, y1, x2, y2] of this.final) this.dlist.line(x1, y1, x2, y2);
-      this.sinceLogo++;
+      if (this.sinceLogo >= 0 && this.justSwept !== this.stepCount) this.sinceLogo++;
       if (!counting) this.idle = 0;
       else if (++this.idle >= MENU_IDLE_STEPS) this.startDemo();
     }
@@ -7177,16 +7052,29 @@ class MainMenu {
     this.hitBlast();
   }
 
-  // Back to the menu: the logo at once, the mark a second later, the idle count from zero.
+  // Back to the menu: the logo at once, the mark half a second later, the idle count from zero.
   stopDemo() {
     this.demo = null;
     this.idle = 0;
-    this.sinceLogo = 0;
+    this.sinceLogo = this.swept ? 0 : this.sinceLogo;
     this.dlist.clear();
   }
 
   sound(id, ...calls) { this.events.push(id); for (const c of calls) this.sounds.push(parseCall(id, c)); }
   hitBlast() { this.sound('Blast', 'A999', 'B999!'); }
+}
+
+// Steps from the start of TitleBrand's reveal to its first visible stroke (brand.mjs: a stroke shows once
+// the mark's age passes its delay, round((x - left) / width * 10) across the logo).
+const MARK_REVEAL_STEPS = 10;
+function markLead(segs) {
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (const s of segs) {
+    left = Math.min(left, s.x, s.x + s.sx); right = Math.max(right, s.x, s.x + s.sx);
+    top = Math.min(top, s.y, s.y + s.sy); bottom = Math.max(bottom, s.y, s.y + s.sy);
+  }
+  const box = { left, right, top, bottom, width: right - left, height: bottom - top };
+  return Math.min(...brandSegments('outline', box).map((s) => Math.round(((s.x - box.left) / Math.max(1, box.width)) * MARK_REVEAL_STEPS)));
 }
 
 // ---- src/shell/scoreboard.mjs ----
@@ -8489,6 +8377,204 @@ function discardFromSlot({ storage, lock, mode, presentedText }) {
   });
 }
 
+// ---- src/app/settingsmenus.mjs ----
+// SPDX-License-Identifier: GPL-2.0-only
+// The settings, as vector menus (M6B, owner direction 2026-12-20). They replace the HTML options window:
+// Settings on the main menu opens Display, Controls, Audio, Game and Accessibility, each a short menu in
+// the game's own lettering (shell/pausemenu.mjs), with sub-pages for keys, mouse, gamepad, suspended
+// runs and statistics. Every player-facing setting of the window is here; the development-only ones
+// (the sound check) and the retired title treatments are not.
+//
+// Pure apart from what the page passes in: the rows read and write the live settings record and call
+// the page (api) to apply and store a change, to open another menu, to ask for a confirmation, or to
+// wait for a key. api: { settings, apply(), open(name), back(), confirm(question, yes, action), say(text),
+//   startCapture(action, slot), applyPreset(name), restoreControls(), originalLook(), displayDefaults(),
+//   controlsNote() -> text, padStatus() -> text, audioState() -> text, storageNote() -> text,
+//   hasOriginals, review, suspended() -> [{ mode, label, text, summary, resumable, problem }],
+//   resumeSuspended(mode, text), discardSuspended(mode, text), statsLines() -> [text], resetProgress(),
+//   resetStats() }.
+
+
+
+const SETTINGS_CATEGORIES = [['display', 'DISPLAY'], ['controls', 'CONTROLS'], ['audio', 'AUDIO'], ['game', 'GAME'], ['accessibility', 'ACCESSIBILITY']];
+const KEY_ACTION_NAMES = { right: 'STEER RIGHT', left: 'STEER LEFT', fire: 'FIRE', zap: 'SUPERZAPPER', pause: 'PAUSE', toggleRenderer: 'CLASSIC / REDUX' };
+const MOUSE_ACTION_NAMES = { fire: 'FIRE', zap: 'SUPERZAPPER', pause: 'PAUSE', none: 'NOTHING' };
+const VOLUME_VALUES = Array.from({ length: 21 }, (_, i) => i * 5);
+const DEAD_ZONES = Array.from({ length: 18 }, (_, i) => Math.round((i + 1) * 5) / 100);
+const MOUSE_MODE_CHOICES = [
+  ['left-clockwise', 'ROTARY', 'MOVING RIGHT MOVES THE SHIP RIGHT ALONG THE BOTTOM (DEFAULT)'],
+  ['right-clockwise', 'ROTARY ORIGINAL', 'MOVING RIGHT TURNS CLOCKWISE, AS IN THE ORIGINAL'],
+  ['up-clockwise', 'ROTARY UP', 'MOVING UP TURNS CLOCKWISE'],
+  ['down-clockwise', 'ROTARY DOWN', 'MOVING DOWN TURNS CLOCKWISE'],
+  ['directional', 'DIRECTIONAL', 'THE SHIP FOLLOWS THE MOUSE AROUND THE RIM (EASIER)'],
+];
+
+// A key's name in the menus' lettering (the font has no arrows, quotes or colons).
+function menuKeyName(code) {
+  if (!code) return '-';
+  const names = { ArrowLeft: 'LEFT ARROW', ArrowRight: 'RIGHT ARROW', ArrowUp: 'UP ARROW', ArrowDown: 'DOWN ARROW', ShiftLeft: 'LEFT SHIFT', ShiftRight: 'RIGHT SHIFT',
+    Comma: 'COMMA', Period: 'PERIOD', Slash: 'SLASH', Semicolon: 'SEMICOLON', Quote: 'QUOTE', Backquote: 'BACKQUOTE', Backslash: 'BACKSLASH', BracketLeft: '[', BracketRight: ']',
+    Enter: 'RETURN', NumpadEnter: 'KEYPAD ENTER', Space: 'SPACE' };
+  return names[code] || vectorText(keyLabel(code));
+}
+
+const ON_OFF = [[true, 'ON'], [false, 'OFF']];
+const OFF_ON = [[false, 'OFF'], [true, 'ON']];
+const nearest = (list, v) => list.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+const place = (title, extra = {}) => ({ title, top: 100, labelX: 70, valueX: 340, visible: 12, ...extra });
+const NAV_HINT = 'ARROWS OR MOUSE - ENTER CHOOSES - ESC BACK';
+
+function buildSettingsMenus(api) {
+  const s = api.settings;
+  const back = { id: 'back', label: 'BACK', act: () => api.back() };
+  // A row that sets settings[key] (a display key is remembered as chosen, settings.explicit).
+  const pick = (id, label, key, values, extra = {}) => ({
+    id, label, values, get: () => s[key], set: (v) => { s[key] = v; if (extra.visual && !s.explicit.includes(key)) s.explicit.push(key); api.apply(); }, ...extra,
+  });
+  const menus = {};
+  const make = (name, rows, opts, hint = NAV_HINT) => { const m = new PauseMenu(rows, opts); m.hint = hint; m.name = name; menus[name] = m; return m; };
+
+  make('settings', [...SETTINGS_CATEGORIES.map(([id, label]) => ({ id, label, act: () => api.open(id) })), back],
+    { title: 'SETTINGS', top: 150, labelX: 236, valueX: 400, body: () => [api.storageNote()].filter(Boolean) });
+
+  make('display', [
+    pick('renderer', 'GAMEPLAY', 'renderer', [['classic', 'CLASSIC'], ['redux', 'REDUX']], { visual: true,
+      help: () => (s.renderer === 'classic' ? 'THE ORIGINAL PICTURE. ' : 'THE SELECTED REDUX APPEARANCE. ')
+        + (s.keys.toggleRenderer.length ? menuKeyName(s.keys.toggleRenderer[0]) + ' SWITCHES AT ANY TIME' : 'NO KEY IS SET TO SWITCH (CONTROLS, CHANGE KEYS)') }),
+    pick('appearance', 'REDUX APPEARANCE', 'appearance', [['A', 'SPECTRAL'], ['B', 'GLASS'], ['C', 'RAILS']], { visual: true, help: 'THE MENUS ALWAYS USE IT, AND GAMEPLAY WHEN SET TO REDUX' }),
+    pick('reduxBackground', 'REDUX BACKGROUND', 'reduxBackground', [['black', 'BLACK'], ['stars', 'STARFIELD'], ['nebula', 'NEBULA'], ['aurora', 'AURORA']], { visual: true }),
+    pick('background', 'CLASSIC BACKGROUND', 'background', [['dynamic', 'DYNAMIC'], ['subtle', 'SUBTLE'], ['black', 'BLACK']], { visual: true,
+      help: () => ({ dynamic: 'LEVEL COLOUR AND RIM ECHOES (DEFAULT)', subtle: 'A QUIETER LEVEL COLOUR', black: 'BLACK, AS IN THE ORIGINAL' })[s.background] }),
+    pick('decorFallback', 'LIGHTEN IF SLOW', 'decorFallback', [['auto', 'ON'], ['off', 'OFF']], { visual: true, help: 'LIGHTEN REDUX DECORATIONS IF THE FRAME RATE DROPS' }),
+    { id: 'original', label: 'ORIGINAL LOOK', act: () => api.originalLook(), help: 'CLASSIC GAMEPLAY ON BLACK, AS IN ARASHI 1.1.1' },
+    { id: 'defaults', label: 'RESTORE DEFAULTS', act: () => api.displayDefaults(), help: 'EVERY DISPLAY SETTING BACK TO ITS DEFAULT' },
+    back,
+  ], place('DISPLAY'));
+
+  // Key set: Custom is only offered while the keys are custom (it is reached by changing a key).
+  const presetRow = {
+    id: 'preset', label: 'KEY SET',
+    get values() { return s.controlPreset === 'custom' ? [['modern', 'MODERN'], ['original', 'ORIGINAL'], ['custom', 'CUSTOM']] : [['modern', 'MODERN'], ['original', 'ORIGINAL']]; },
+    get: () => s.controlPreset, set: (v) => { if (v !== 'custom') api.applyPreset(v); },
+    help: () => ({ modern: 'ARROWS OR A D, SPACE FIRE, E ZAP, P PAUSE (DEFAULT)', original: 'Z RIGHT, SHIFT LEFT, COMMA FIRE, SPACE ZAP', custom: 'YOUR OWN KEYS' })[s.controlPreset],
+  };
+  make('controls', [
+    presetRow,
+    { id: 'keys', label: 'CHANGE KEYS', act: () => api.open('keys') },
+    pick('steering', 'STEER KEYS', 'reverseKeys', [[true, 'SCREEN'], [false, 'ORIGINAL']],
+      { help: () => (s.reverseKeys ? 'RIGHT MOVES RIGHT ALONG THE BOTTOM (DEFAULT)' : 'RIGHT TURNS CLOCKWISE, AS IN THE ORIGINAL') }),
+    { id: 'mouse', label: 'MOUSE', act: () => api.open('mouse') },
+    { id: 'gamepad', label: 'GAMEPAD', act: () => api.open('gamepad') },
+    pick('autofire', 'AUTOFIRE', 'autofire', [['off', 'OFF'], ['toggle', 'TOGGLE'], ['always', 'ALWAYS']],
+      { help: () => ({ off: 'HOLD FIRE TO REPEAT, AS IN THE ORIGINAL (DEFAULT)', toggle: 'A FIRE PRESS STARTS OR STOPS FIRING. RUNS ARE MARKED ASSISTED', always: 'FIRE WHENEVER POSSIBLE. RUNS ARE MARKED ASSISTED' })[s.autofire] }),
+    { id: 'restore', label: 'RESTORE DEFAULTS', act: () => api.restoreControls(), help: 'KEYS, MOUSE, GAMEPAD, STEERING AND AUTOFIRE' },
+    back,
+  ], place('CONTROLS'));
+
+  const keyHelp = (a) => (a === 'right' ? `TURNS ${s.reverseKeys ? 'COUNTER-CLOCKWISE' : 'CLOCKWISE'}` : a === 'left' ? `TURNS ${s.reverseKeys ? 'CLOCKWISE' : 'COUNTER-CLOCKWISE'}`
+    : a === 'pause' ? 'ESC ALWAYS PAUSES TOO' : a === 'toggleRenderer' ? 'SWITCHES CLASSIC AND REDUX AT ANY TIME' : '');
+  make('keys', [
+    ...ACTIONS.map((a) => ({ id: 'key-' + a, label: KEY_ACTION_NAMES[a], slots: () => [0, 1].map((i) => menuKeyName(s.keys[a][i])), act: (slot) => api.startCapture(a, slot), help: () => keyHelp(a) })),
+    back,
+  ], place('KEYS', { labelX: 58, top: 120, body: () => [api.controlsNote()].filter(Boolean) }), 'LEFT RIGHT KEY 1 OR 2 - ENTER CHANGES - ESC BACK');
+
+  make('mouse', [
+    pick('mouseMode', 'MOUSE MOVES', 'mouseMode', MOUSE_MODE_CHOICES.map(([k, t]) => [k, t]), { help: () => (MOUSE_MODE_CHOICES.find(([k]) => k === s.mouseMode) || [])[2] }),
+    pick('sensitivity', 'SENSITIVITY', 'sensitivity', [[2, 'VERY LOW'], [3, 'LOW'], [4, 'MEDIUM'], [7, 'HIGH']], { help: 'MEDIUM IS THE ORIGINAL DEFAULT' }),
+    pick('wheel', 'WHEEL', 'wheel', ON_OFF, { help: 'THE WHEEL MOVES THE SHIP' }),
+    pick('reverseWheel', 'REVERSE WHEEL', 'reverseWheel', OFF_ON),
+    ...[['0', 'LEFT BUTTON'], ['1', 'MIDDLE BUTTON'], ['2', 'RIGHT BUTTON']].map(([b, label]) => ({
+      id: 'button' + b, label, values: MOUSE_ACTIONS.map((a) => [a, MOUSE_ACTION_NAMES[a]]),
+      get: () => s.mouseButtons[b], set: (v) => { s.mouseButtons[b] = v; api.apply(); },
+    })),
+    back,
+  ], place('MOUSE'));
+
+  // Gamepad buttons: each action has its own button; choosing one another action has swaps the two.
+  const padButton = (a, label) => ({
+    id: 'pad-' + a, label, values: Object.entries(PAD_BUTTON_NAMES).map(([i, n]) => [Number(i), vectorText(n)]),
+    get: () => s.pad.buttons[a],
+    set: (v) => {
+      const other = PAD_ACTIONS.find((x) => x !== a && s.pad.buttons[x] === v), old = s.pad.buttons[a];
+      s.pad.buttons = { ...s.pad.buttons, [a]: v, ...(other ? { [other]: old } : {}) };
+      api.apply();
+      if (other) api.say(`${KEY_ACTION_NAMES[other]} moved to ${vectorText(PAD_BUTTON_NAMES[old])}`);
+    },
+  });
+  make('gamepad', [
+    { id: 'padEnabled', label: 'USE GAMEPAD', values: ON_OFF, get: () => s.pad.enabled, set: (v) => { s.pad = { ...s.pad, enabled: v }; api.apply(); } },
+    { id: 'deadZone', label: 'DEAD ZONE', values: DEAD_ZONES.map((v) => [v, v.toFixed(2)]), get: () => nearest(DEAD_ZONES, s.pad.deadZone), set: (v) => { s.pad = { ...s.pad, deadZone: v }; api.apply(); },
+      help: 'HOW FAR THE STICK MOVES BEFORE IT COUNTS' },
+    padButton('fire', 'FIRE BUTTON'), padButton('zap', 'SUPERZAPPER BUTTON'), padButton('pause', 'PAUSE BUTTON'),
+    back,
+  ], place('GAMEPAD', { top: 120, body: () => [api.padStatus()] }));
+
+  const volume = (id, label, key) => ({ id, label, values: VOLUME_VALUES.map((v) => [v, String(v)]), get: () => nearest(VOLUME_VALUES, s[key]), show: () => String(s[key]),
+    set: (v) => { s[key] = v; api.apply(); } });
+  make('audio', [
+    volume('masterVolume', 'VOLUME', 'masterVolume'),
+    volume('sfxVolume', 'EFFECTS VOLUME', 'sfxVolume'),
+    pick('muted', 'SOUND', 'muted', [[false, 'ON'], [true, 'MUTED']]),
+    pick('loudSounds', 'LOUD SOUNDS', 'loudSounds', ON_OFF, { help: 'ON IS THE ORIGINAL DEFAULT' }),
+    pick('soundSet', 'SOUNDS', 'soundSet', [['original', 'ORIGINAL'], ['authored', 'NEW EFFECTS']], {
+      disabled: () => (api.hasOriginals ? '' : 'The original sounds are not in this build'),
+      help: () => (s.soundSet === 'original' ? 'THE ORIGINAL ARASHI SOUNDS (DEFAULT)' : 'NEW EFFECTS MADE FOR ARASHI REDUX') }),
+    pick('audioMixing', 'MIXING', 'audioMixing', [['classic', 'CLASSIC'], ['layered', 'LAYERED']],
+      { help: () => (s.audioMixing === 'classic' ? 'TWO CHANNELS WITH THE ORIGINAL PRIORITIES' : 'EVERY SOUND PLAYS (NOT ORIGINAL)') }),
+    back,
+  ], place('AUDIO', { top: 120, body: () => [api.audioState()] }));
+
+  make('game', [
+    pick('restart', 'MODE', 'restart', [[0, 'ARCADE'], [1, 'PRACTICE']],
+      { help: () => (s.restart ? 'START ON ANY ODD LEVEL, COUNTERS SHOWN, OWN SCORE TABLE' : 'THE ORIGINAL GAME (DEFAULT)') }),
+    pick('fuse', 'FUSEBALL SCORES', 'showFuseScores', [[true, 'SHOW'], [false, 'HIDE']]),
+    pick('progression', 'ARCADE PROGRESS', 'progression', [['saved', 'REMEMBER'], ['session', 'SESSION ONLY']],
+      { help: () => (s.progression === 'saved' ? 'START UP TO THE HIGHEST LEVEL COMPLETED (DEFAULT)' : 'ORIGINAL RULE - LAST GAME ONLY, FORGOTTEN ON CLOSING') }),
+    { id: 'suspended', label: 'SUSPENDED RUNS', act: () => api.open('suspended') },
+    { id: 'stats', label: 'STATISTICS', act: () => api.open('stats') },
+    { id: 'resetProgress', label: 'RESET ARCADE PROGRESS', help: 'SCORES, SAVED GAMES AND STATISTICS STAY',
+      act: () => api.confirm('Forget the Arcade progress (highest level completed)? Scores, saved games and statistics stay.', 'YES, RESET', () => api.resetProgress()) },
+    back,
+  ], place('GAME'));
+
+  make('stats', [
+    { id: 'resetStats', label: 'RESET STATISTICS', act: () => api.confirm('Reset the statistics? Progress, scores and saved games stay.', 'YES, RESET', () => api.resetStats()) },
+    back,
+  ], place('STATISTICS', { top: 110, labelX: 200, body: () => api.statsLines() }));
+
+  // Suspended runs: one Resume and one Discard per stored run, each acting on the exact text shown.
+  const suspended = make('suspended', [back], place('SUSPENDED RUNS', { top: 110, body: () => {
+    const list = api.suspended();
+    return [...(list.length ? list.map((r) => r.summary) : ['NONE']), 'SUSPEND RUN (PAUSE MENU) KEEPS THE WHOLE GAME, ONE PER MODE, TO CONTINUE ONCE. SAVE GAME KEEPS ONLY LEVEL, SCORE AND SHIPS.'];
+  } }));
+  suspended.refresh = () => {
+    const rows = [];
+    for (const r of api.suspended()) {
+      rows.push({ id: 'resume-' + r.mode, label: `RESUME ${r.label} RUN`, help: r.summary,
+        disabled: () => (api.review ? 'Review starts never resume a counted run' : r.resumable ? '' : r.problem || 'It cannot be resumed'),
+        act: () => api.resumeSuspended(r.mode, r.text) });
+      rows.push({ id: 'discard-' + r.mode, label: `DISCARD ${r.label} RUN`, help: r.summary,
+        disabled: () => (api.review ? 'Review starts never change a counted run' : ''),
+        act: () => api.confirm(`Discard the suspended ${r.label.toLowerCase()} run? It cannot be brought back.`, 'YES, DISCARD', () => api.discardSuspended(r.mode, r.text)) });
+    }
+    suspended.setRows([...rows, back]);
+  };
+
+  make('accessibility', [
+    pick('reduceMotion', 'REDUCE MOTION', 'reduceMotion', [['auto', 'AUTO'], ['on', 'ON']], { visual: true,
+      help: () => (s.reduceMotion === 'auto' ? 'AS THE SYSTEM ASKS (DEFAULT)' : 'NO DECORATIVE MOTION, TRAILS OR ADDED FLASHES') }),
+    pick('reduceFlashing', 'REDUCE FLASHING', 'reduceFlashing', [['auto', 'AUTO'], ['strict', 'NO FLASHES'], ['on', 'GENTLE'], ['off', 'OFF']], { visual: true,
+      help: () => ({ auto: 'NO FULL-SCREEN FLASHES WHEN REDUCED MOTION IS ON', strict: 'NO FULL-SCREEN FLASHES. NEVER HIDES ANYTHING', on: 'FLASHES FADE IN AND OUT', off: 'FLASHES AS IN THE ORIGINAL' })[s.reduceFlashing]
+        + '. NOT A GUARANTEE FOR PHOTOSENSITIVE PLAYERS' }),
+    pick('hudInfo', 'INFO LINE', 'hudInfo', OFF_ON, { help: 'ENEMIES LEFT AND SUPERZAPPER STATE BELOW THE SCREEN' }),
+    pick('autoResume', 'AUTO RESUME', 'autoResume', OFF_ON, { help: 'RESUME ONE SECOND AFTER THE WINDOW COMES BACK. A PAUSE BY HAND STILL NEEDS RESUME' }),
+    pick('autofireA', 'AUTOFIRE', 'autofire', [['off', 'OFF'], ['toggle', 'TOGGLE'], ['always', 'ALWAYS']], { help: 'ALSO UNDER CONTROLS. RUNS WITH AUTOFIRE ARE MARKED ASSISTED' }),
+    back,
+  ], place('ACCESSIBILITY'));
+
+  return menus;
+}
+
 // ---- src/audio/channels.mjs ----
 // SPDX-License-Identifier: GPL-2.0-only
 // Which sound plays where: the channel rules of the STORM Sound Kit (SoundKit.c PlayA, PlayB),
@@ -8917,9 +9003,14 @@ function originalSounds(pack) {
 // storage and sound. Game rules live in src/core, the screens around the game in src/shell, sound in
 // src/audio (which only hears the sound calls each step makes; it never affects the game).
 //
-// The sequence follows the original (Flashmain.c main, PlayGame, DoCompleteGame): the options
-// panel (the original's start-up dialog), then the title loop; any key or click goes to the level
-// select; a game; game over with the score tables; back to the title loop.
+// The sequence (M6B, owner direction): the vector main menu (logo, Start game, Mode, High Scores,
+// Settings); the level select; a game; game over with the score tables and name entry; back to the
+// main menu. Every menu is a vector menu drawn on the playfield in the selected Redux appearance's
+// lettering (owner direction 2026-12-20: Arashi Redux is the game's identity), whatever renderer the
+// gameplay uses: the main menu, the settings menus (src/app/settingsmenus.mjs), the pause menu,
+// confirmations and status screens. There is no HTML options window.
+
+
 
 
 
@@ -8951,22 +9042,10 @@ const MAX_STEPS_PER_FRAME = 8;                   // a longer stall is dropped, n
 function startApp(data, win = window, soundPack = null) {
   const doc = win.document, $ = (id) => doc.getElementById(id);
   const canvas = $('screen'), ctx = canvas.getContext('2d');
-  const overlay = $('overlay'), heading = $('panel-heading'), text = $('panel-text'), primary = $('primary');
-  const note = $('note'), modeSelect = $('mouse-mode'), sensSelect = $('sensitivity'), reverseKeys = $('reverse-keys');
-  const gameModeSelect = $('game-mode'), fuseScores = $('fuse-scores'), saveButton = $('save-game'), endButton = $('end-game');
-  const shellOptions = $('shell-options'), status = $('status'), restartButton = $('restart-game'), info = $('info');
-  const suspendButton = $('suspend-run'), suspendReasonText = $('suspend-reason'), suspendList = $('suspend-list');
-  const progressionSelect = $('progression'), presetSelect = $('control-preset'), wheelBox = $('wheel'), reverseWheelBox = $('reverse-wheel'), autofireSelect = $('autofire');
-  const padEnabled = $('pad-enabled'), padDeadZone = $('pad-dead-zone'), padStatus = $('pad-status'), controlsStatus = $('controls-status');
-  const hudInfoBox = $('hud-info'), autoResumeBox = $('auto-resume'), progressText = $('progress-text');
-  const masterVolume = $('master-volume'), sfxVolume = $('sfx-volume'), muted = $('muted'), loudSounds = $('loud-sounds');
-  const appearanceSelect = $('appearance'), reduxBackgroundSelect = $('redux-background'), backgroundSelect = $('background'), reduceMotionSelect = $('reduce-motion');
-  const decorFallbackBox = $('decor-fallback'), reduceFlashSelect = $('reduce-flashing'), titleSelect = $('title-treatment');
-  const previewCanvas = $('display-preview'), rendererState = $('renderer-state'), toast = $('renderer-toast'), menuLive = $('menu-live');
-  const soundSet = $('sound-set'), audioMixing = $('audio-mixing'), soundCheck = $('sound-check'), soundPlay = $('sound-play'), audioState = $('audio-state');
-  const storageNote = $('storage-note');
+  const note = $('note'), info = $('info'), toast = $('renderer-toast'), menuLive = $('menu-live');
+  const credits = $('credits'), creditsOpen = $('credits-open');
   const params = new URLSearchParams(win.location.search);
-  // Review starts (?level=N, ?seed=N) skip the title and level select and never touch the tables.
+  // Review starts (?level=N, ?seed=N) skip the menus and level select and never touch the tables.
   const review = params.has('level') || params.has('seed') ? { level: Math.max(1, Math.trunc(Number(params.get('level')) || 1)), seed: params.has('seed') ? Number(params.get('seed')) : null } : null;
 
   let store;
@@ -8990,271 +9069,216 @@ function startApp(data, win = window, soundPack = null) {
   // M6B: Classic or a Redux appearance; it watches every game step either way (render/production.mjs).
   const display = new ProductionDisplay({ createCanvas, prefersReducedMotion: systemReducedMotion });
   const frameBudget = new FrameBudget();
-  let budgetLast = null, toastTimer = null, preview = null;
-  let brand = new TitleBrand('classic');
+  let budgetLast = null;
+  // The Arashi Redux mark under the logo (title treatment B, owner choice 2026-12-15): always, since the
+  // menus are the game's identity (the other treatments were retired with the options window).
+  const brand = new TitleBrand('outline');
   let audioClock = 0;                               // game time in seconds: the steps' ticks, never the wall clock
   const options = { ...DEFAULT_OPTIONS };
   const selectMemory = { thelevel: 0 };            // STLevelSelect.c keeps it in a static variable
   let sessionHighest = 9;                           // GameLoop.c highestLastLevel: the original, session-only rule
-  let screen = null, mode = 'panel', paused = false, pausedBy = null, dragging = false, captureFailed = false, resumeTimer = null, capturing = null;
+  let screen = null, paused = false, pausedBy = null, dragging = false, captureFailed = false, resumeTimer = null, capturing = null;
   let replay = null, acc = 0, last = null, pending = { start: false, quit: false, click: false, keys: [], scroll: 0 };
   const modeName = () => (settings.restart ? 'practice' : 'arcade');
-  // Storage notices (M5): a browser that keeps nothing for this page, stored data set aside because it
-  // could not be read, and settings that could not be stored are said in the options window instead
-  // of being lost silently. The line stays until the cause is gone.
+  const modeLabel = (m) => (m === 'practice' ? 'Practice' : 'Arcade');
+  const inGame = () => screen instanceof Game || screen instanceof GameOver;
+
+  // ---- vector menus: one stack over the screen ------------------------------------------------------
+  // stack: [{ menu (a PauseMenu), back() (Escape, B, Back) }]. The main menu's own rows are not on it: they
+  // are the main menu screen's (mainMenu). A paused game has its pause menu at the bottom of the stack.
+  let stack = [];
+  let pendingNote = '';                            // a status message for the next menu shown
+  const top = () => stack[stack.length - 1] || null;
+  function activeMenu() {
+    if (top()) return top().menu;
+    if (screen instanceof MainMenu && !screen.demo && screen.view === 'menu') return mainMenu;
+    return null;
+  }
+  const scoresUp = () => !top() && screen instanceof MainMenu && !screen.demo && screen.view === 'scores';
+  function say(text) { const m = activeMenu(); if (m) { m.message = text; menuLive.textContent = text; draw(); } else pendingNote = text; }
+  function announce(m, prefix = '') { menuLive.textContent = prefix + m.announce(); }
+  function push(menu, back = null, message = '') {
+    if (menu.refresh) menu.refresh();               // rows first, so the first row is the one chosen
+    menu.open(message || pendingNote); pendingNote = '';
+    stack.push({ menu, back });
+    canvas.style.cursor = 'default';
+    if (screen instanceof MainMenu) { screen.showSettings(); brand.step(null); }
+    announce(menu);
+    draw();
+  }
+  function pop(message = '') {
+    stack.pop();
+    const m = activeMenu();
+    if (!top() && screen instanceof MainMenu) { screen.showMenu(); refreshMainRows(); }
+    if (m) { if (m.refresh) m.refresh(); m.message = message; announce(m, message ? message + '. ' : ''); }
+    if (!activeMenu() && !scoresUp()) canvas.style.cursor = '';
+    draw();
+  }
+  function clearMenus() { stack = []; capturing = null; canvas.style.cursor = ''; menuLive.textContent = ''; }
+  // Escape / B / Back on whatever menu is up.
+  function goBack() {
+    if (capturing) { cancelCapture(); return; }
+    const t = top();
+    if (t) { if (t.back) t.back(); else pop(); return; }
+  }
+
+  // ---- storage notices ----------------------------------------------------------------------------
+  // A browser that keeps nothing for this page, stored data set aside because it could not be read, and
+  // settings that could not be stored are said on the menus (Settings, and the main menu once).
   const unreadable = storage.problems.filter((p) => / unreadable, kept as /.test(p)).map((p) => p.split(':')[0]);
   const storageNotes = {
     unavailable: persistent ? '' : 'This browser is not keeping data for this page (storage is blocked or unavailable): settings, scores, progress and saved games last only until it closes.',
-    unreadable: unreadable.length ? `Stored data could not be read, so defaults are used for: ${unreadable.map((k) => ({ [SETTINGS_KEY]: 'settings', [RECORDS_KEY]: 'scores and saved games', [PROGRESS_KEY]: 'progress' })[k] || k).join(', ')}. The unreadable text is kept aside (key ending ".corrupt").` : '',
+    unreadable: unreadable.length ? `Stored data could not be read, so defaults are used for: ${unreadable.map((k) => ({ [SETTINGS_KEY]: 'settings', [RECORDS_KEY]: 'scores and saved games', [PROGRESS_KEY]: 'progress' })[k] || k).join(', ')}. The unreadable text is kept aside.` : '',
     settings: '',
   };
-  function showStorageNote() {
-    const t = [storageNotes.unavailable, storageNotes.unreadable, storageNotes.settings].filter(Boolean).join(' ');
-    storageNote.textContent = t;
-    storageNote.hidden = !t;
-  }
+  const storageNote = () => [storageNotes.unavailable, storageNotes.unreadable, storageNotes.settings].filter(Boolean).join(' ');
   function saveSettings() {
     const ok = storage.saveSettings(settings);
+    const was = storageNotes.settings;
     storageNotes.settings = ok ? '' : 'Settings could not be stored in this browser (it may be full); they apply until the page closes.';
-    showStorageNote();
+    if (storageNotes.settings && !was) say(storageNotes.settings);
     return ok;
   }
   const freshSeed = () => (Math.floor(win.performance.now() * 1000 + Date.now()) % 2147483646) + 1;
 
   // ---- settings -------------------------------------------------------------------------------
-  function settingsToForm() {
-    modeSelect.value = settings.mouseMode;
-    sensSelect.value = String(settings.sensitivity);
-    reverseKeys.checked = settings.reverseKeys;
-    gameModeSelect.value = String(settings.restart);
-    fuseScores.checked = settings.showFuseScores;
-    masterVolume.value = String(settings.masterVolume);
-    sfxVolume.value = String(settings.sfxVolume);
-    muted.checked = settings.muted;
-    loudSounds.checked = settings.loudSounds;
-    audioMixing.value = settings.audioMixing;
-    appearanceSelect.value = settings.appearance;
-    reduxBackgroundSelect.value = settings.reduxBackground;
-    backgroundSelect.value = settings.background;
-    reduceMotionSelect.value = settings.reduceMotion;
-    decorFallbackBox.checked = settings.decorFallback === 'auto';
-    reduceFlashSelect.value = settings.reduceFlashing;
-    titleSelect.value = settings.titleTreatment;
-    progressionSelect.value = settings.progression;
-    presetSelect.value = settings.controlPreset;
-    wheelBox.checked = settings.wheel;
-    reverseWheelBox.checked = settings.reverseWheel;
-    autofireSelect.value = settings.autofire;
-    padEnabled.checked = settings.pad.enabled;
-    padDeadZone.value = String(settings.pad.deadZone);
-    for (const a of PAD_ACTIONS) $('pad-' + a).value = String(settings.pad.buttons[a]);
-    for (const b of [0, 1, 2]) $('mouse-' + b).value = settings.mouseButtons[b];
-    hudInfoBox.checked = settings.hudInfo;
-    autoResumeBox.checked = settings.autoResume;
-    showKeys();
-    soundSet.value = originals ? settings.soundSet : 'authored';
-    soundSet.querySelector('option[value=original]').disabled = !originals;
-  }
-  function readOptions() {
-    // A suspend check or a restore is running: the paused run and the settings must not change.
-    if (suspendBusy) { settingsToForm(); return; }
-    settings.mouseMode = modeSelect.value;
-    settings.sensitivity = Number(sensSelect.value);
-    settings.reverseKeys = reverseKeys.checked;
-    if (!inGame()) {
-      settings.restart = Number(gameModeSelect.value) ? 1 : 0;
-      settings.showFuseScores = fuseScores.checked;
-      settings.progression = progressionSelect.value === 'session' ? 'session' : 'saved';
-    }
-    readControls();
+  // Every change, from any menu, comes here: the game options, sound, controls and display follow the
+  // settings record, and it is stored.
+  function applySettings() {
     Object.assign(options, MOUSE_MODES[settings.mouseMode] || MOUSE_MODES['right-clockwise']);
     options.sensitivity = settings.sensitivity;
     options.showFuseScores = settings.showFuseScores;
-    settings.masterVolume = Math.max(0, Math.min(100, Math.round(Number(masterVolume.value)) || 0));
-    settings.sfxVolume = Math.max(0, Math.min(100, Math.round(Number(sfxVolume.value)) || 0));
-    settings.muted = muted.checked;
-    settings.loudSounds = loudSounds.checked;
-    settings.audioMixing = audioMixing.value === 'layered' ? 'layered' : 'classic';
-    if (originals) settings.soundSet = soundSet.value === 'authored' ? 'authored' : 'original';
     audio.apply(settings);
     audio.useSounds(soundsFor(settings.soundSet));
-    readDisplay();
-    showAudioState();
-    if (screen instanceof Game) {
-      Object.assign(screen.options, { absMove: options.absMove, rotationType: options.rotationType, sensitivity: options.sensitivity });
-      if (replay) replay.optionChanges.push({ step: replay.steps.length, options: { ...screen.options } });
-    }
-    saveSettings();
-  }
-  const inGame = () => screen instanceof Game || screen instanceof GameOver;
-
-  // ---- controls (M4A): bindings, mouse buttons, wheel, autofire, gamepad ---------------------------
-  function readControls() {
-    settings.wheel = wheelBox.checked;
-    settings.reverseWheel = reverseWheelBox.checked;
-    settings.autofire = ['toggle', 'always'].includes(autofireSelect.value) ? autofireSelect.value : 'off';
-    for (const b of [0, 1, 2]) settings.mouseButtons[b] = MOUSE_ACTIONS.includes($('mouse-' + b).value) ? $('mouse-' + b).value : 'none';
-    const buttons = Object.fromEntries(PAD_ACTIONS.map((a) => [a, Number($('pad-' + a).value)]));
-    if (new Set(Object.values(buttons)).size === PAD_ACTIONS.length) settings.pad.buttons = buttons;
-    else { controlsStatus.textContent = 'Each gamepad action needs its own button; the change was not made.'; for (const a of PAD_ACTIONS) $('pad-' + a).value = String(settings.pad.buttons[a]); }
-    settings.pad.enabled = padEnabled.checked;
-    settings.pad.deadZone = Math.max(0.05, Math.min(0.9, Math.round(Number(padDeadZone.value) * 100) / 100 || 0.3));
-    settings.hudInfo = hudInfoBox.checked;
-    settings.autoResume = autoResumeBox.checked;
+    applyControls();
+    applyDisplay();
     if (!settings.hudInfo) info.textContent = '';
     // Autofire switched on at any point marks the run in progress as assisted.
     if (settings.autofire !== 'off' && run && !run.ended) { run.assisted = true; if (replay) replay.assists = { ...replay.assists, autofire: settings.autofire }; }
-    applyControls();
+    if (screen instanceof Game) {
+      const o = screen.options;
+      if (o.absMove !== options.absMove || o.rotationType !== options.rotationType || o.sensitivity !== options.sensitivity) {
+        Object.assign(o, { absMove: options.absMove, rotationType: options.rotationType, sensitivity: options.sensitivity });
+        if (replay) replay.optionChanges.push({ step: replay.steps.length, options: { ...o } });
+      }
+    }
+    if (screen instanceof MainMenu) { screen.restart = settings.restart; screen.scoreTable = records.scores[modeName()]; refreshMainRows(); }
+    saveSettings();
+    describe();
   }
+  const markChosen = (k) => { if (!settings.explicit.includes(k)) settings.explicit.push(k); };
+
+  // ---- controls (M4A): bindings, mouse buttons, wheel, autofire, gamepad ---------------------------
+  let controlsWarning = '';
   function applyControls() {
     input.configure({ keys: settings.keys, mouse: settings.mouseButtons, reverseKeys: settings.reverseKeys, reverseWheel: settings.reverseWheel, autofire: settings.autofire });
     gamepad.configure(settings.pad);
     const stranded = unboundActions(settings.keys, settings.mouseButtons, settings.pad);
-    if (stranded.length) controlsStatus.textContent = 'Not bound: ' + stranded.map((a) => ACTION_LABELS[a]).join(', ') + '.';
-    showRendererState();                           // it names the toggle key
+    controlsWarning = stranded.length ? 'Not bound: ' + stranded.map((a) => KEY_ACTION_NAMES[a]).join(', ') : '';
   }
-  // The key table: two keys per action, each with a Change button (press a key; Escape cancels).
-  function showKeys() {
-    const body = $('key-table').tBodies[0];
-    body.textContent = '';
-    for (const a of ACTIONS) {
-      const tr = doc.createElement('tr'), th = doc.createElement('th');
-      th.scope = 'row';
-      // Steering rows say which way they turn with the current keyboard direction setting.
-      const turn = (cw) => (cw ? 'clockwise' : 'counter-clockwise');
-      th.textContent = a === 'right' ? `Steer right (turns ${turn(!settings.reverseKeys)})` : a === 'left' ? `Steer left (turns ${turn(settings.reverseKeys)})`
-        : ACTION_LABELS[a] + (a === 'pause' ? ' (Escape always pauses)' : '');
-      tr.appendChild(th);
-      for (const slot of [0, 1]) {
-        const td = doc.createElement('td'), b = doc.createElement('button');
-        b.type = 'button';
-        const code = settings.keys[a][slot];
-        b.textContent = capturing && capturing.action === a && capturing.slot === slot ? 'Press a key…' : code ? keyLabel(code) : '(none)';
-        b.setAttribute('aria-label', `${ACTION_LABELS[a]}, key ${slot + 1}: ${code ? keyLabel(code) : 'none'}. Change`);
-        b.dataset.action = a; b.dataset.slot = String(slot);
-        b.addEventListener('click', () => { if (suspendBusy) return; capturing = { action: a, slot }; controlsStatus.textContent = `Press the key for ${ACTION_LABELS[a]} (Escape cancels, Backspace clears).`; showKeys(); body.querySelector(`button[data-action="${a}"][data-slot="${slot}"]`).focus(); });
-        td.appendChild(b);
-        tr.appendChild(td);
-      }
-      body.appendChild(tr);
-    }
+  // Key capture on the Keys menu: Enter on a slot, then the key (Escape cancels, Backspace clears).
+  function startCapture(action, slot) {
+    if (suspendBusy) return;
+    capturing = { action, slot };
+    const m = menus.keys;
+    m.capture = { index: m.index, slot };
+    m.message = `Press the key for ${KEY_ACTION_NAMES[action]} - Esc cancels, Backspace clears`;
+    menuLive.textContent = `Press the key for ${ACTION_LABELS[action]}, key ${slot + 1}. Escape cancels, Backspace clears.`;
+    draw();
   }
+  function cancelCapture() { if (!capturing) return; capturing = null; menus.keys.capture = null; say('Not changed'); }
   function captureKey(e) {
     const { action, slot } = capturing;
-    capturing = null;
-    if (e.code === 'Escape') controlsStatus.textContent = 'Not changed.';
-    else if (e.code === 'Backspace' || e.code === 'Delete') { settings.keys = clearKey(settings.keys, action, slot); settings.controlPreset = 'custom'; controlsStatus.textContent = `${ACTION_LABELS[action]}: key ${slot + 1} cleared.`; }
+    capturing = null; menus.keys.capture = null;
+    let msg;
+    if (e.code === 'Escape') msg = 'Not changed';
+    else if (e.code === 'Backspace' || e.code === 'Delete') { settings.keys = clearKey(settings.keys, action, slot); settings.controlPreset = 'custom'; msg = `${KEY_ACTION_NAMES[action]} key ${slot + 1} cleared`; }
     else {
       const r = assignKey(settings.keys, action, e.code, slot);
-      if (r.refused) controlsStatus.textContent = r.refused + '; not changed.';
+      if (r.refused) msg = vectorText(r.refused.replace(/ is reserved$/, '')) + ' is reserved - not changed';
       else {
         settings.keys = r.keys;
         settings.controlPreset = 'custom';
-        controlsStatus.textContent = `${ACTION_LABELS[action]}: ${keyLabel(e.code)}` + (r.moved ? ` (taken from ${ACTION_LABELS[r.moved.from]})` : '') + '.';
+        msg = `${KEY_ACTION_NAMES[action]} - ${menuKeyName(e.code)}` + (r.moved ? ` (taken from ${KEY_ACTION_NAMES[r.moved.from]})` : '');
       }
     }
-    presetSelect.value = settings.controlPreset;
-    applyControls();
-    showKeys();
-    saveSettings();
-    const again = $('key-table').querySelector(`button[data-action="${action}"][data-slot="${slot}"]`);
-    if (again) again.focus();
+    applySettings();
+    menuLive.textContent = msg + '. ' + menus.keys.describe();
+    menus.keys.message = msg;
+    draw();
   }
   function applyControlPreset(name) {
-    if (suspendBusy) { settingsToForm(); return; }
-    if (name === 'custom') return;
+    if (suspendBusy || name === 'custom') return;
     const b = presetBindings(name);
     settings.controlPreset = name;
     settings.keys = b.keys;
     settings.mouseButtons = b.mouse;
-    settingsToForm();
-    readOptions();
+    applySettings();
+    say(`Keys and mouse buttons set to the ${name} set`);
   }
   function restoreControls() {
     if (suspendBusy) return;
     const d = controlDefaults();
     Object.assign(settings, { controlPreset: d.controlPreset, keys: d.keys, mouseButtons: d.mouseButtons, wheel: d.wheel, reverseWheel: d.reverseWheel, pad: d.pad, autofire: d.autofire, ...DIRECTION_DEFAULTS, sensitivity: 4 });
-    settingsToForm();
-    readOptions();
-    controlsStatus.textContent = 'Default controls restored.';
+    applySettings();
+    say('Default controls restored');
   }
 
-  // Gamepad: read every animation frame, whatever the screen.
-  function pollPad() {
-    const nav = win.navigator;
-    if (!nav || !nav.getGamepads) return;
-    let pads;
-    try { pads = nav.getGamepads(); } catch { return; }
-    const r = gamepad.read(pads);
-    if (r.event === 'connected') padStatus.textContent = `Gamepad: ${gamepad.id}${gamepad.standard ? '' : ' (not the standard layout: buttons may differ)'}.`;
-    // Lost, or another controller took over: pause as for a disconnect; the new one's held buttons and
-    // stick are ignored until released (gamepad.mjs).
-    if (r.event === 'disconnected' || r.event === 'replaced') {
-      const why = r.event === 'disconnected' ? 'The gamepad was disconnected.' : `The gamepad changed (now ${gamepad.id}).`;
-      padStatus.textContent = why;
-      if (screen && !paused && overlay.hidden) pause(why, 'pad');
-    }
-    // Not focused (another window, a hidden tab): the pad does nothing, and whatever is held now
-    // must be let go before it counts again.
-    const focused = !doc.hidden && (typeof doc.hasFocus !== 'function' || doc.hasFocus());
-    if (!focused) gamepad.clear();
-    if (screen instanceof MainMenu && !paused && overlay.hidden) {   // the main menu: as the pause menu; any press ends a demo
-      const p = r.pressed;
-      if (focused && !suspendBusy && Object.values(p).some(Boolean)) {
-        if (screen.demo) mainWake();
-        else if (screen.view === 'scores') {
-          if (p.up) scoresDo(() => scoreBoard.scroll(-1), -1); if (p.down) scoresDo(() => scoreBoard.scroll(1), 1);
-          if (p.left) scoresDo(() => scoreBoard.switchTable(-1)); if (p.right) scoresDo(() => scoreBoard.switchTable(1));
-          if (p.back) closeScores(); else screen.wake();
-        } else {
-          if (p.up) mainDo(() => mainMenu.move(-1)); if (p.down) mainDo(() => mainMenu.move(1));
-          if (p.left) mainDo(() => mainMenu.change(-1)); if (p.right) mainDo(() => mainMenu.change(1));
-          if (p.accept || p.fire || p.pause) mainDo(() => mainMenu.activate());
-          else mainWake();
-        }
-      }
-      input.setPad({});
-      return;
-    }
-    if (menuOpen) {                                // the pause menu: D-pad / stick, A chooses, B or Start resumes
-      const p = r.pressed;
-      if (focused && !suspendBusy) {
-        if (p.up) menuDo(() => menu.move(-1)); if (p.down) menuDo(() => menu.move(1));
-        if (p.left) menuDo(() => menu.change(-1)); if (p.right) menuDo(() => menu.change(1));
-        if (p.accept || p.fire) menuDo(() => menu.activate());
-        else if (p.back || p.pause) resume();
-      }
-      input.setPad({});
-      return;
-    }
-    const h = r.held;
-    input.setPad(focused && screen instanceof Game && !paused && overlay.hidden ? { left: h.left, right: h.right, fire: h.fire } : {});
-    // The level select moves the way the press points, whatever the gameplay steering direction (M6 review).
-    for (const a of padRoute(r.pressed, { screen: screenKind(), paused, panel: !overlay.hidden, focused, reverseKeys: false })) {
-      if (a.action === 'resume-or-start') primary.click();
-      else if (a.action === 'pause') pause('Gamepad pause pressed.', 'user');
-      else if (a.action === 'start') pending.start = true;
-      else if (a.action === 'quit') pending.quit = true;
-      else if (a.action === 'scroll') pending.scroll += a.dir;
-      else if (a.action === 'ring') input.mouseMove(a.dx, 0);
-      else if (a.action === 'click') pending.click = true;
-      else if (a.action === 'key') pending.keys.push(a.key);
-    }
-    if (focused && screen instanceof Game && !paused && overlay.hidden) {
-      if (r.pressed.zap) input.padZap();
-      if (r.pressed.fire) input.padFirePress();
-    }
+  // ---- display (M3C, M6B): renderer, Redux appearance and backdrop, Classic background, motion,
+  // reduced flashing, decorative fallback --------------------------------------------------------------
+  function applyDisplay() {
+    const was = display.renderer;
+    display.prefersReducedMotion = systemReducedMotion || settings.reduceMotion === 'on';
+    display.configure(settings);
+    if (settings.decorFallback !== 'auto') display.lite = false;
+    else if (frameBudget.engaged) display.lite = true;
+    if (was !== display.renderer) resize();
   }
-  const screenKind = () => (screen instanceof Game ? 'game' : screen instanceof GameOver ? 'gameover' : screen instanceof LevelSelect ? 'select' : screen instanceof TitleSequence ? 'title' : 'none');
+  const rendererName = () => (settings.renderer === 'redux' ? `Redux · ${appearanceName(settings.appearance)}` : 'Classic');
+  // The toggle key (M6B): Classic <-> the chosen Redux appearance, at once, mid-step state untouched.
+  // A shell action: not recorded, not an input, no pause, no reset.
+  function toggleRenderer() {
+    settings.renderer = settings.renderer === 'redux' ? 'classic' : 'redux';
+    markChosen('renderer');
+    applyDisplay();
+    saveSettings();
+    showToast(rendererName());
+    draw();
+  }
+  // A short note in the corner of the playfield, in the menus' lettering; it takes no input and never
+  // covers the field's centre. Screen readers hear it from a status line.
+  let toastText = '', toastTimer = null;
+  function showToast(message) {
+    toastText = message; toast.textContent = message;
+    if (toastTimer) win.clearTimeout(toastTimer);
+    toastTimer = win.setTimeout(() => { toastText = ''; toast.textContent = ''; toastTimer = null; draw(); }, 1600);
+  }
+  function originalLook() {
+    if (suspendBusy) return;
+    Object.assign(settings, { renderer: 'classic', background: 'black' });
+    markChosen('renderer'); markChosen('background');
+    applySettings();
+    say('Original look - Classic gameplay on black');
+  }
+  function displayDefaults() {
+    if (suspendBusy) return;
+    Object.assign(settings, visualDefaults());
+    settings.explicit = [];
+    applySettings();
+    say('Display settings back to their defaults');
+  }
 
   // ---- progress and statistics (M4A) ----------------------------------------------------------------
-  function showProgress() {
+  function statsLines() {
     const st = progress.stats, mins = Math.round(st.steps / 20.05 / 60);
-    progressText.textContent = (settings.progression === 'session'
-      ? `Arcade starts this session: up to level ${Math.max(9, sessionHighest)} (original rule).`
-      : `Arcade progress: highest level completed ${progress.arcadeHighest ?? 'none yet'}; starts up to level ${arcadeLimit(progress, sessionHighest, 'saved')}.`) +
-      ` Games played: ${st.games.arcade} Arcade, ${st.games.practice} Practice; levels cleared ${st.levelsCleared}; highest level reached ${st.highestLevel.arcade} (Arcade), ${st.highestLevel.practice} (Practice); about ${mins} min played` +
-      (st.assistedGames ? `; ${st.assistedGames} with autofire` : '') + '. Review starts and title demos are never counted.';
+    return [
+      settings.progression === 'session' ? `Arcade starts this session up to level ${Math.max(9, sessionHighest)} (original rule).`
+        : `Arcade - highest level completed ${progress.arcadeHighest ?? 'none yet'}, starts up to level ${arcadeLimit(progress, sessionHighest, 'saved')}.`,
+      `Games played - ${st.games.arcade} Arcade, ${st.games.practice} Practice.`,
+      `Levels cleared ${st.levelsCleared}. Highest level reached ${st.highestLevel.arcade} Arcade, ${st.highestLevel.practice} Practice.`,
+      `About ${mins} min played${st.assistedGames ? `, ${st.assistedGames} games with autofire` : ''}.`,
+      'Review starts and demos are never counted.',
+    ];
   }
   // A game has ended (game over, End game or Restart): progress and statistics, never for review starts.
   function endRun(game) {
@@ -9263,8 +9287,7 @@ function startApp(data, win = window, soundPack = null) {
     if (review) return;
     if (game.highestLastLevel !== null) sessionHighest = game.highestLastLevel;
     const g = { restart: run.restart, startLevel: run.startLevel, lastLevel: game.level.lvNumber, completed: game.highestLastLevel, steps: run.steps, assisted: run.assisted };
-    if (!updateProgress((p) => recordGame(p, g))) status.textContent = 'Progress could not be stored in this browser; it is kept until the page closes.';
-    showProgress();
+    if (!updateProgress((p) => recordGame(p, g))) say('Progress could not be stored in this browser; it is kept until the page closes.');
   }
   // Every change goes onto the record as stored now (storage.mjs updateProgress).
   function updateProgress(change) {
@@ -9278,177 +9301,147 @@ function startApp(data, win = window, soundPack = null) {
     if (review || !run || run.ended || run.restart || game.playback) return;
     // The session-only rule (the original's) still changes only when a game ends, as in GameLoop.c.
     const completed = game.level.lvNumber - 1;
-    if (!updateProgress((p) => checkpointArcade(p, completed))) status.textContent = 'Progress could not be stored in this browser; it is kept until the page closes.';
+    if (!updateProgress((p) => checkpointArcade(p, completed))) pendingNote = 'Progress could not be stored in this browser; it is kept until the page closes.';
   }
-  let confirmAction = null;
-  function askConfirm(textValue, action, yesLabel = 'Yes, reset') {
+  // A confirmation, in the menus' lettering: Cancel is chosen first; Escape cancels.
+  function confirm(question, yes, action) {
     if (suspendBusy) return;
-    confirmAction = action;
-    $('confirm-text').textContent = textValue;
-    $('confirm-yes').textContent = yesLabel;
-    $('confirm-row').hidden = false;
-    $('confirm-no').focus();
+    const m = new PauseMenu([
+      { id: 'no', label: 'CANCEL', act: () => pop('Cancelled - nothing was changed') },
+      { id: 'yes', label: yes, act: () => { pop(); action(); } },
+    ], { title: 'CONFIRM', top: 190, labelX: 250, body: [question] });
+    m.hint = 'ARROWS OR MOUSE - ENTER CHOOSES - ESC CANCELS';
+    m.name = 'confirm';
+    push(m, () => pop('Cancelled - nothing was changed'));
   }
-  function closeConfirm() { confirmAction = null; $('confirm-row').hidden = true; }
 
   // ---- suspended runs (M4B) ---------------------------------------------------------------------------
-  // Suspend run (pause menu) stores the whole run (src/shell/suspend.mjs) and goes back to the options;
-  // Resume suspended run (options, Game) rebuilds it, checks it, takes it out of storage and shows it
-  // paused; Discard removes it. Separate from Save game. Every slot change goes through one lock and
-  // acts only on the record the player was shown (suspendops.mjs). While a check or a restore runs, the
-  // panel is frozen (inert): nothing can change the paused run, the settings or the slots meanwhile.
-  let suspendBusy = false, dataHashValue = null;
+  // Suspend run (pause menu) stores the whole run (src/shell/suspend.mjs) and goes back to the main menu;
+  // Resume suspended run (main menu, or Settings > Game > Suspended runs) rebuilds it, checks it, takes it
+  // out of storage and shows it paused; Discard removes it. Separate from Save game. Every slot change
+  // goes through one lock and acts only on the record the player was shown (suspendops.mjs). While a
+  // check or a restore runs, a status screen is up and every input is ignored: nothing can change the
+  // paused run, the settings or the slots meanwhile.
+  let suspendBusy = false, dataHashValue = null, busyText = '';
   const dataHash = () => (dataHashValue ??= fingerprint(JSON.stringify(data)));
   const newRunId = () => 'r' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 2176782336).toString(36);
-  const modeLabel = (m) => (m === 'practice' ? 'Practice' : 'Arcade');
   const tick = () => new Promise((r) => win.setTimeout(r, 0));
   const slotLockFn = slotLock(win.navigator);
   function suspendReason() { return suspendBlock({ game: screen instanceof Game ? screen : null, run, replay, review, persistent }); }
-  function showSuspendButton() {
-    const gamePause = paused && screen instanceof Game, why = gamePause ? suspendReason() : null;
-    suspendButton.hidden = !gamePause;
-    suspendButton.disabled = !!why || suspendBusy;
-    suspendReasonText.textContent = why ? 'Suspend run is not available: ' + why : '';
-  }
-  // Modal while busy: everything in the panel but the status line is inert (no clicks, keys or focus),
-  // a key capture in progress is cancelled, and the keyboard handler and readOptions ignore input.
-  const busyParts = () => [$('panel-columns'), primary.parentElement, $('confirm-row')];
+  const busyMenu = new PauseMenu([], { title: 'PLEASE WAIT', top: 220, body: () => [busyText] });
+  busyMenu.name = 'busy';
   function setBusy(b, what = '') {
+    if (b === suspendBusy) return;
     suspendBusy = b;
-    if (b) {
-      closeConfirm();
-      if (capturing) { capturing = null; showKeys(); controlsStatus.textContent = 'Not changed.'; }
-      if (doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
-      status.textContent = what;
-    }
-    for (const el of busyParts()) el.inert = b;
-    overlay.setAttribute('aria-busy', b ? 'true' : 'false');
-    for (const el of [primary, saveButton, endButton, restartButton, suspendButton, ...suspendList.querySelectorAll('button')]) el.disabled = b;
-    if (!b) {
-      if (paused && screen instanceof Game) saveButton.disabled = !(screen.phase === 'play' && !review);
-      showSuspendButton();
-    }
+    if (b) { if (capturing) cancelCapture(); busyText = what; push(busyMenu, () => {}); }
+    else if (top() && top().menu === busyMenu) pop();
   }
-  const focusOn = (el) => { if (el && !el.disabled && el.isConnected) el.focus(); else primary.focus(); };
-  // The list in the options: one line per mode with a stored run, with Resume and Discard; each acts on
-  // the exact text shown here.
-  function showSuspended() {
-    suspendList.textContent = '';
+  function busyProgress(text) { busyText = text; menuLive.textContent = text; draw(); }
+  // The stored runs, as the settings list shows them.
+  function suspendedList() {
+    const out = [];
     for (const m of SUSPEND_MODES) {
       const got = storage.loadSuspended(m);
       if (got.text === null || got.text === undefined) continue;
       const chk = got.unreadable ? { problem: 'The suspended run is unreadable.' } : checkRecord(got.value, m, dataHash());
-      const li = doc.createElement('li'), span = doc.createElement('span');
-      span.textContent = chk.record ? describeRecord(chk.record) : `${modeLabel(m)}: ${chk.problem}`;
-      li.appendChild(span);
-      const resumeB = doc.createElement('button'), discardB = doc.createElement('button');
-      resumeB.type = discardB.type = 'button';
-      resumeB.id = 'resume-' + m; discardB.id = 'discard-' + m;
-      resumeB.textContent = 'Resume suspended run';
-      resumeB.setAttribute('aria-label', `Resume the suspended ${modeLabel(m)} run`);
-      resumeB.disabled = !chk.record || !!review || suspendBusy;
-      discardB.textContent = 'Discard…';
-      discardB.setAttribute('aria-label', `Discard the suspended ${modeLabel(m)} run`);
-      discardB.disabled = !!review || suspendBusy;       // review links never change real slots
-      if (review) resumeB.title = discardB.title = 'Review starts never resume or change a counted run.';
-      const shown = got.text;
-      resumeB.addEventListener('click', () => resumeSuspended(m, shown));
-      discardB.addEventListener('click', () => askConfirm(`Discard the suspended ${modeLabel(m)} run? It cannot be brought back.`, () => discardSuspended(m, shown), 'Yes, discard'));
-      li.append(resumeB, discardB);
-      suspendList.appendChild(li);
+      out.push({ mode: m, label: modeLabel(m).toUpperCase(), text: got.text, resumable: !!chk.record && !review, problem: chk.problem || '',
+        summary: chk.record ? describeRecord(chk.record) : `${modeLabel(m)} - ${chk.problem}` });
     }
-    if (!suspendList.children.length) { const li = doc.createElement('li'); li.textContent = 'None.'; suspendList.appendChild(li); }
+    return out;
   }
   function requestSuspend() {
     if (suspendBusy || !paused || !(screen instanceof Game)) return;
     const why = suspendReason();
-    if (why) { status.textContent = why; return; }
+    if (why) { say(why); return; }
     const m = run.restart ? 'practice' : 'arcade', old = storage.loadSuspended(m);
-    if (old.unavailable) { status.textContent = 'Storage could not be read; nothing was stored. The game is still paused.'; return; }
+    if (old.unavailable) { say('Storage could not be read; nothing was stored. The game is still paused.'); return; }
     const same = old.value && old.value.id === run.id;           // this run, suspended before: replaced without asking
     if (old.text !== null && !same) {
       const chk = old.unreadable ? null : checkRecord(old.value, m, dataHash());
       const what = chk && chk.record ? describeRecord(chk.record) : 'one that cannot be resumed';
-      askConfirm(`Replace the suspended ${modeLabel(m)} run (${what})? It cannot be brought back.`, () => doSuspend(m, old.text), 'Yes, replace');
+      confirm(`Replace the suspended ${modeLabel(m)} run (${what})? It cannot be brought back.`, 'YES, REPLACE', () => doSuspend(m, old.text));
     } else doSuspend(m, old.text);
   }
-  // Leave the game for the options without ending the run (no statistics, no score).
-  function leaveRun(title, body, note) {
+  // Leave the game for the main menu without ending the run (no statistics, no score).
+  function leaveRun(message) {
     if (doc.pointerLockElement === canvas) doc.exitPointerLock();
-    run = null; replay = null; screen = null; paused = false; pausedBy = null; mode = 'panel';
+    run = null; replay = null; paused = false; pausedBy = null;
     input.clear(); gamepad.clear(); acc = 0; last = null; dragging = false;
     info.textContent = '';
-    showPanel(title, body, 'Start');
-    status.textContent = note;
-    showSuspended(); describe(); draw();
+    clearMenus();
+    toMainMenu();
+    mainMenu.message = message;
+    menuLive.textContent = message + '. ' + mainMenu.describe();
+    describe(); draw();
   }
   async function doSuspend(m, expectText) {
     if (suspendBusy || !paused || !(screen instanceof Game) || suspendReason()) return;
-    setBusy(true, 'Checking the run…');
+    setBusy(true, 'Checking the run...');
     const record = makeRecord({ id: run.id, game: screen, run, replay, dataHash: dataHash(), now: new Date().toISOString() });
     let r;
     try {
       r = await suspendToSlot({ storage, lock: slotLockFn, data, dataHash: dataHash(), mode: m, record, expectText, tick,
-        progress: (f) => { status.textContent = `Checking the run… ${Math.floor(100 * f)}%`; } });
+        progress: (f) => busyProgress(`Checking the run... ${Math.floor(100 * f)} pct`) });
     } catch (e) { r = { state: 'unverified', problem: String(e && e.message || e) }; }
     setBusy(false);
     const still = 'The game is still paused.';
-    if (r.state === 'stored') { leaveRun('Arashi Redux', `Run suspended: ${describeRecord(record)}. Continue it later with "Resume suspended run" under Game.`, 'Run suspended and stored.'); return; }
+    if (r.state === 'stored') { leaveRun(`Run suspended - ${describeRecord(record)}`); return; }
     if (r.state === 'uncertain') {
       // The slot may now hold this run. Keeping it playable here could make two copies, so it closes.
-      leaveRun('Arashi Redux', 'This browser did not confirm whether the run was stored. So that one run can never be played twice, it was closed here. If the browser kept it, it is listed under Suspended runs.', 'Suspend not confirmed: the run was closed.');
+      leaveRun('Suspend not confirmed by this browser, so the run was closed (it can never be played twice). If it was kept, it is under Settings, Game, Suspended runs');
       return;
     }
-    status.textContent = r.state === 'refused' ? `The run could not be suspended: this browser refused to store it (it may be full). The stored runs are unchanged. ${still}`
-      : r.state === 'rolled-back' ? `The run could not be suspended: the browser did not confirm the write, so it was undone. The stored runs are unchanged. ${still}`
+    say(r.state === 'refused' ? `The run could not be suspended - this browser refused to store it (it may be full). The stored runs are unchanged. ${still}`
+      : r.state === 'rolled-back' ? `The run could not be suspended - the browser did not confirm the write, so it was undone. The stored runs are unchanged. ${still}`
         : r.state === 'changed' ? `Another tab changed the suspended ${modeLabel(m)} run since you chose; nothing was stored. ${still}`
           : r.state === 'unavailable' ? `Storage could not be read; nothing was stored. ${still}`
-            : `The run could not be suspended: ${r.problem}. Nothing was stored. ${still}`;
-    focusOn(suspendButton);
+            : `The run could not be suspended - ${r.problem}. Nothing was stored. ${still}`);
   }
   async function resumeSuspended(m, shown) {
-    if (suspendBusy || screen || review) return;
-    setBusy(true, 'Restoring the run…');
+    if (suspendBusy || !(screen instanceof MainMenu) || review) return;
+    setBusy(true, 'Restoring the run...');
     let r;
     try {
       r = await resumeFromSlot({ storage, lock: slotLockFn, data, dataHash: dataHash(), mode: m, presentedText: shown, tick,
         watch: { watch: (game, stepIt) => display.track(game, stepIt), watchSteps: REDUX_HISTORY_STEPS },
-        progress: (f) => { status.textContent = `Restoring the run… ${Math.floor(100 * f)}%`; } });
+        progress: (f) => busyProgress(`Restoring the run... ${Math.floor(100 * f)} pct`) });
     } catch (e) { r = { state: 'invalid', problem: `It could not be restored (${String(e && e.message || e)}).` }; }
     setBusy(false);
     if (r.state === 'resumed') { enterRestored(r); return; }
     const L = modeLabel(m);
-    status.textContent = r.state === 'none' ? `There is no suspended ${L} run any more (it may have been resumed or discarded in another tab).`
-      : r.state === 'changed' ? `The suspended ${L} run changed since this list was shown (another tab?); nothing was resumed. The list is updated.`
+    refreshMainRows();
+    say(r.state === 'none' ? `There is no suspended ${L} run any more (it may have been resumed or discarded in another tab).`
+      : r.state === 'changed' ? `The suspended ${L} run changed since it was shown (another tab?); nothing was resumed.`
         : r.state === 'invalid' ? `${r.problem} It was kept; discard it to clear it.`
           : r.state === 'mismatch' ? 'The suspended run could not be restored exactly (it is damaged, or was made by a different build). It was kept.'
             : r.state === 'kept' ? 'The suspended run could not be taken out of storage, so it was not resumed (a run is resumed only once). It is still stored.'
-              : r.state === 'uncertain' ? 'This browser did not confirm whether the run was taken out of storage, so it was not resumed (so that it can never be played twice). If it is still stored, it is listed below.'
-                : 'Storage could not be read; nothing was resumed.';
-    showSuspended();
-    focusOn($('resume-' + m));
+              : r.state === 'uncertain' ? 'This browser did not confirm whether the run was taken out of storage, so it was not resumed (so that it can never be played twice).'
+                : 'Storage could not be read; nothing was resumed.');
+    if (top() && top().menu.refresh) { top().menu.refresh(); draw(); }
   }
   async function discardSuspended(m, shown) {
     if (suspendBusy || review) return;
-    setBusy(true, 'Discarding…');
+    setBusy(true, 'Discarding...');
     let r;
     try { r = await discardFromSlot({ storage, lock: slotLockFn, mode: m, presentedText: shown }); } catch { r = { state: 'uncertain' }; }
     setBusy(false);
     const L = modeLabel(m);
-    status.textContent = r.state === 'removed' ? `Suspended ${L} run discarded.`
+    if (top() && top().menu.refresh) top().menu.refresh();
+    refreshMainRows();
+    say(r.state === 'removed' ? `Suspended ${L} run discarded.`
       : r.state === 'none' ? `There is no suspended ${L} run any more (another tab resumed or discarded it).`
-        : r.state === 'changed' ? `The suspended ${L} run changed since this list was shown; nothing was discarded. The list is updated.`
+        : r.state === 'changed' ? `The suspended ${L} run changed since it was shown; nothing was discarded.`
           : r.state === 'kept' ? 'It could not be removed; it is still stored.'
             : r.state === 'uncertain' ? 'This browser did not confirm whether it was discarded. The list shows what it now holds.'
-              : 'Storage could not be read; nothing was discarded.';
-    showSuspended();
-    focusOn($('discard-' + m));
+              : 'Storage could not be read; nothing was discarded.');
   }
   // The rebuilt game, paused, with nothing held and no time owed; Resume continues it.
   function enterRestored({ record, steps, game }) {
     const restart = record.start.restart;
-    if (settings.restart !== restart) { settings.restart = restart; gameModeSelect.value = String(restart); saveSettings(); }
-    screen = game; mode = 'run';
+    if (settings.restart !== restart) { settings.restart = restart; saveSettings(); }
+    clearMenus();
+    if (screen instanceof MainMenu) brand.step(null);
+    screen = game;
     replay = { seed: record.start.seed, startLevel: record.start.startLevel, saved: record.start.saved, restart, options: { ...record.start.options },
       optionChanges: record.optionChanges.map((c) => ({ step: c.step, options: { ...c.options } })), steps, assists: { ...record.assists }, scoreTable: record.start.scoreTable, resumedFrom: record.id };
     run = { id: record.id, startLevel: record.run.startLevel, level: record.run.level, saved: record.run.saved, restart, steps: steps.length, assisted: record.run.assisted, ended: false, resumed: true };
@@ -9462,194 +9455,227 @@ function startApp(data, win = window, soundPack = null) {
     input.clear(); gamepad.clear(); acc = 0; last = null; dragging = false;
     paused = true; pausedBy = 'restore';
     audio.suspend();
-    showOverlay(false);
-    openMenu('Suspended run restored - nothing moves until Resume');
-    status.textContent = `Suspended run restored: ${describeRecord(record)}. It is no longer stored (suspend it again to keep it).`;
-    describe(); draw(); showSuspended();
+    openPauseMenu(`Restored - ${describeRecord(record)}. It is no longer stored (suspend it again to keep it). Nothing moves until Resume`);
+    describe(); draw();
   }
 
-  // ---- display (M3C, M6B): renderer, Redux appearance and backdrop, Classic background, motion,
-  // reduced flashing, decorative fallback, title branding --------------------------------------------
-  // A display setting the player changes is remembered as chosen (settings.explicit); the others keep
-  // following the defaults. Choosing a Redux appearance or backdrop shows it (the renderer becomes
-  // Redux); the toggle key switches back to Classic, and "Original look" chooses Classic.
-  function readDisplay() {
-    const before = Object.fromEntries(VISUAL_KEYS.map((k) => [k, settings[k]]));
-    settings.appearance = APPEARANCE_NAMES.includes(appearanceSelect.value) ? appearanceSelect.value : 'A';
-    settings.reduxBackground = REDUX_BACKGROUND_NAMES.includes(reduxBackgroundSelect.value) ? reduxBackgroundSelect.value : 'black';
-    if (settings.appearance !== before.appearance || settings.reduxBackground !== before.reduxBackground) settings.renderer = 'redux';
-    settings.background = ['subtle', 'dynamic'].includes(backgroundSelect.value) ? backgroundSelect.value : 'black';
-    settings.reduceMotion = reduceMotionSelect.value === 'on' ? 'on' : 'auto';
-    settings.reduceFlashing = ['on', 'off', 'strict'].includes(reduceFlashSelect.value) ? reduceFlashSelect.value : 'auto';
-    settings.decorFallback = decorFallbackBox.checked ? 'auto' : 'off';
-    settings.titleTreatment = ['rule', 'outline', 'segment'].includes(titleSelect.value) ? titleSelect.value : 'classic';
-    for (const k of VISUAL_KEYS) if (settings[k] !== before[k] && !settings.explicit.includes(k)) settings.explicit.push(k);
-    applyDisplay();
-  }
-  // Settings to the display; the canvas size follows the renderer (Redux caps the backing store).
-  function applyDisplay() {
-    const was = display.renderer;
-    display.prefersReducedMotion = systemReducedMotion || settings.reduceMotion === 'on';
-    display.configure(settings);
-    if (settings.decorFallback !== 'auto') display.lite = false;
-    else if (frameBudget.engaged) display.lite = true;
-    if (brand.kind !== settings.titleTreatment) brand = new TitleBrand(settings.titleTreatment);
-    showRendererState();
-    if (was !== display.renderer) resize();
-    drawPreview();
-  }
-  const toggleKeyName = () => (settings.keys.toggleRenderer.length ? settings.keys.toggleRenderer.map(keyLabel).join(' or ') : null);
-  const rendererName = () => (settings.renderer === 'redux' ? `Redux · ${appearanceName(settings.appearance)}` : 'Classic');
-  function showRendererState() {
-    const k = toggleKeyName();
-    rendererState.textContent = `Showing: ${rendererName()}. ` + (k ? `${k} switches between Classic and the Redux appearance at any time in play.` : 'No key is set for Toggle Classic / Redux (Controls).')
-      + (display.lite && display.reduxShown ? ' Redux decorations are lightened to keep the frame rate up.' : '');
-  }
-  // The toggle key (M6B): Classic <-> the chosen Redux appearance, at once, mid-step state untouched.
-  // A shell action: not recorded, not an input, no pause, no reset.
-  function toggleRenderer() {
-    settings.renderer = settings.renderer === 'redux' ? 'classic' : 'redux';
-    if (!settings.explicit.includes('renderer')) settings.explicit.push('renderer');
-    applyDisplay();
-    saveSettings();
-    draw();
-    showToast(rendererName());
-  }
-  // A short note over the corner of the playfield; it takes no input and never covers the field's centre.
-  function showToast(message) {
-    toast.textContent = message;
-    toast.hidden = false;
-    if (toastTimer) win.clearTimeout(toastTimer);
-    toastTimer = win.setTimeout(() => { toast.hidden = true; toastTimer = null; }, 1600);
-  }
-  // The settings preview: the selected Redux appearance, on the screen behind the window when there is
-  // one, else on a sample (level 8, a few seconds in, firing) that is only ever drawn here.
-  function drawPreview() {
-    if (!previewCanvas || overlay.hidden) return;
-    const r = previewCanvas.getBoundingClientRect(), dpr = Math.min(2, win.devicePixelRatio || 1);
-    if (r.width > 0) { const w = Math.round(r.width * dpr), h = Math.round(r.width * 0.75 * dpr); if (previewCanvas.width !== w || previewCanvas.height !== h) { previewCanvas.width = w; previewCanvas.height = h; } }
-    const pctx = previewCanvas.getContext('2d');
-    if (!pctx) return;
-    if (screen) { display.draw(pctx, screen, { as: 'redux', overlay: screen instanceof TitleSequence || screen instanceof MainMenu ? brand.lines : null, advanced: false }); return; }
-    if (!preview) {
-      const d = new ProductionDisplay({ createCanvas }), g = new Game(data, { seed: 108, startLevel: 8 });
-      for (let i = 0, play = 0; i < 400 && play < 36; i++) { d.track(g, () => g.step({ ...emptyInput(), fire: i % 3 !== 1, right: i % 40 < 12 })); if (g.phase === 'play') play++; }
-      preview = { display: d, game: g };
-    }
-    preview.display.prefersReducedMotion = display.prefersReducedMotion;
-    preview.display.configure({ ...settings, renderer: 'redux' });
-    preview.display.draw(pctx, preview.game, { advanced: false });
-  }
-
-  // Presets: the exact original presentation (chosen, so later default changes leave it alone), or
-  // back to the current defaults for every display setting.
-  function applyPreset(values, chosen) {
-    if (suspendBusy) return;
-    Object.assign(settings, values);
-    settings.explicit = chosen;
-    settingsToForm();
-    readOptions();
-    draw();
+  // ---- the settings menus (owner direction 2026-12-20): from the main menu --------------------------
+  const menus = buildSettingsMenus({
+    settings, apply: applySettings, open: (name) => push(menus[name]), back: () => pop(), confirm, say, startCapture,
+    applyPreset: applyControlPreset, restoreControls, originalLook, displayDefaults,
+    controlsNote: () => controlsWarning, padStatus: () => padStatusText, audioState: () => audioStateText(), storageNote,
+    hasOriginals: !!originals, review: !!review, suspended: suspendedList, resumeSuspended, discardSuspended, statsLines,
+    resetProgress: () => { sessionHighest = 9; say(updateProgress(resetProgress) ? 'Arcade progress reset - starts up to level 9 again' : 'Progress reset for now, but could not be stored'); },
+    resetStats: () => { say(updateProgress(resetStats) ? 'Statistics reset' : 'Statistics reset for now, but could not be stored'); },
+  });
+  function openSettings() {
+    if (!(screen instanceof MainMenu) || suspendBusy) return;
+    if (screen.demo) screen.stopDemo();
+    push(menus.settings);
   }
 
   // ---- the pause menu (M6B, owner direction): a short vector menu on the playfield --------------------
-  // Run actions, look and backdrop, volume and mute, steering; everything else is under All settings.
-  // Every change goes through the same form controls and readOptions as the options window, so both
-  // stay in step and a sensitivity change is recorded in the replay as before.
-  let menuOpen = false;
   const VOLUME_STEPS = [0, 13, 25, 38, 50, 63, 75, 88, 100];   // the original -/+ keys' eight steps (SKVolume 0..8)
-  const markChosen = (k) => { if (!settings.explicit.includes(k)) settings.explicit.push(k); };
-  const formChange = (el, value) => { if (el.type === 'checkbox') el.checked = value; else el.value = String(value); readOptions(); };
   const nearestVolume = () => VOLUME_STEPS.reduce((a, b) => (Math.abs(b - settings.masterVolume) < Math.abs(a - settings.masterVolume) ? b : a));
-  const menu = new PauseMenu([
+  const pauseMenu = new PauseMenu([
     { id: 'resume', label: 'RESUME', act: () => resume() },
     { id: 'look', label: 'LOOK', values: [['classic', 'CLASSIC'], ['A', 'SPECTRAL'], ['B', 'GLASS'], ['C', 'RAILS']],
       get: () => (settings.renderer === 'redux' ? settings.appearance : 'classic'),
-      set: (v) => { if (v === 'classic') settings.renderer = 'classic'; else { settings.renderer = 'redux'; appearanceSelect.value = v; } markChosen('renderer'); readOptions(); } },
-    { id: 'backdrop', label: 'REDUX BACKDROP', values: [['black', 'BLACK'], ['stars', 'STARFIELD'], ['nebula', 'NEBULA'], ['aurora', 'AURORA']],
-      get: () => settings.reduxBackground, set: (v) => formChange(reduxBackgroundSelect, v) },
-    { id: 'volume', label: 'VOLUME', values: VOLUME_STEPS.map((v) => [v, String(v)]), get: nearestVolume, set: (v) => formChange(masterVolume, v) },
-    { id: 'sound', label: 'SOUND', values: [[false, 'ON'], [true, 'MUTED']], get: () => settings.muted, set: (v) => formChange(muted, v) },
-    { id: 'sensitivity', label: 'SENSITIVITY', values: [[2, 'VERY LOW'], [3, 'LOW'], [4, 'MEDIUM'], [7, 'HIGH']], get: () => settings.sensitivity, set: (v) => formChange(sensSelect, v) },
-    { id: 'steering', label: 'STEER KEYS', values: [[true, 'SCREEN'], [false, 'ORIGINAL']], get: () => settings.reverseKeys, set: (v) => { formChange(reverseKeys, v); showKeys(); } },
+      set: (v) => { if (v === 'classic') settings.renderer = 'classic'; else { settings.renderer = 'redux'; settings.appearance = v; markChosen('appearance'); } markChosen('renderer'); applySettings(); } },
+    // The backdrop is the Redux picture's: choosing one shows it (as the options window did).
+    { id: 'backdrop', label: 'REDUX BACKGROUND', values: [['black', 'BLACK'], ['stars', 'STARFIELD'], ['nebula', 'NEBULA'], ['aurora', 'AURORA']],
+      get: () => settings.reduxBackground, set: (v) => { settings.reduxBackground = v; settings.renderer = 'redux'; markChosen('reduxBackground'); markChosen('renderer'); applySettings(); } },
+    { id: 'volume', label: 'VOLUME', values: VOLUME_STEPS.map((v) => [v, String(v)]), get: nearestVolume, set: (v) => { settings.masterVolume = v; applySettings(); } },
     { id: 'save', label: 'SAVE GAME', disabled: () => (review ? 'Review starts are not recorded' : screen instanceof Game && screen.phase !== 'play' ? 'Save game works only during play' : ''),
-      act: () => { saveButton.click(); menu.message = status.textContent.replace(/[()]/g, ''); } },
-    { id: 'suspend', label: 'SUSPEND RUN', disabled: () => suspendReason() || '', act: () => { openSettings(); requestSuspend(); } },
-    { id: 'restart', label: 'RESTART', act: () => restartButton.click() },
-    { id: 'end', label: 'END GAME', act: () => endButton.click() },
-    { id: 'settings', label: 'ALL SETTINGS', act: () => openSettings() },
+      act: () => saveGame() },
+    { id: 'suspend', label: 'SUSPEND RUN', disabled: () => suspendReason() || '', act: () => requestSuspend() },
+    { id: 'restart', label: 'RESTART', act: () => restartGame() },
+    { id: 'end', label: 'END GAME', act: () => endGame() },
   ]);
-  menu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES - ESC RESUMES';
-  function openMenu(message) {
-    menuOpen = true; menu.open(message); canvas.style.cursor = 'default'; hoverArmed = false; hoverFrom = null;
-    menuLive.textContent = 'Paused. ' + (message ? message + '. ' : '') + menu.describe() + '. Arrow keys choose, Enter selects, Escape resumes.';
+  pauseMenu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES - ESC RESUMES';
+  pauseMenu.name = 'pause';
+  // The title, level select and name entry pause to a shorter menu.
+  const shortPause = new PauseMenu([{ id: 'resume', label: 'RESUME', act: () => resume() }], { top: 200, labelX: 250 });
+  shortPause.hint = 'ENTER OR ESC RESUMES';
+  shortPause.name = 'pause-short';
+  function openPauseMenu(message) {
+    const m = screen instanceof Game ? pauseMenu : shortPause;
+    if (m === shortPause) shortPause.setRows([{ id: 'resume', label: 'RESUME', act: () => resume() },
+      ...(screen instanceof LevelSelect ? [{ id: 'main', label: 'MAIN MENU', act: () => { clearMenus(); paused = false; pausedBy = null; audio.resume(); toMainMenu(); draw(); } }] : [])]);
+    stack = [];
+    hoverArmed = false; hoverFrom = null;
+    push(m, () => resume(), message);
+    menuLive.textContent = 'Paused. ' + (message ? message + '. ' : '') + m.describe() + '. Arrow keys choose, Enter selects, Escape resumes.';
   }
-  function closeMenu() { if (!menuOpen) return; menuOpen = false; canvas.style.cursor = ''; menuLive.textContent = ''; }
-  // Run a menu change; redraw and say the selected row if the menu is still up.
-  function menuDo(fn) {
-    const before = menu.index;
-    fn();
-    if (!menuOpen) return;
-    menuLive.textContent = (menu.message && menu.index === before ? menu.message + '. ' : '') + menu.describe();
+  function saveGame() {
+    if (!(screen instanceof Game) || screen.phase !== 'play' || review) return;
+    records.saved[modeName()] = screen.saveRecord();
+    say(storage.saveRecords(records) ? `Game saved (${modeLabel(modeName())}) - level ${screen.level.lvNumber}, score ${screen.hero.score}` : 'The game could not be saved in this browser');
+  }
+  // Quick restart: the run ends (progress and statistics count it, as for End game) but its score is
+  // not entered in the table; a new game starts the same way (same level, or the saved game again).
+  function restartGame() {
+    if (!(screen instanceof Game) || !run) return;
+    const again = { level: run.level, saved: run.saved };
+    screen.quit();
+    endRun(screen);
+    toGame(again.level, again.saved);
+    resume();
+  }
+  function endGame() {
+    if (!(screen instanceof Game)) return;
+    clearMenus();
+    screen.quit();                                // GameLoop.c: Q, Escape or Return ends the game
+    paused = false;
+    input.clear();
+    acc = 0; last = null;
+    stepScreen();
     draw();
   }
-  // The full options window, over the paused game; Escape there comes back to the menu.
-  function openSettings() {
-    if (screen instanceof MainMenu) { openOptions(''); return; }
-    closeMenu();
-    showPanel('Paused', 'All settings. Resume continues the game; Escape goes back to the pause menu.', 'Resume');
-    draw();
-  }
-  // Keys on the pause menu: the shared menu rules (routing.mjs menuKeyAction): Escape and the pause key
-  // resume on a fresh press, arrows / Enter always work the menu, the toggle key switches the look.
+
+  // ---- menu input: keys, mouse, gamepad, for every vector menu ---------------------------------------
   const keyEvent = (e) => ({ code: e.code, key: e.key, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat });
+  // Run a change on the menu that is up; redraw and say the selected row.
+  function menuDo(fn) {
+    const m = activeMenu();
+    if (!m) return;
+    if (screen instanceof MainMenu) screen.wake();
+    const before = m.index;
+    fn(m);
+    const now = activeMenu();
+    if (now === m) menuLive.textContent = (m.message && m.index === before ? m.message + '. ' : '') + m.describe();
+    draw();
+  }
   function menuKey(e) {
     const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code), { resumePending: !!resumeTimer });
+    if (r.action === 'browser') return;
+    unlockAudio();
     if (r.prevent) e.preventDefault();
     switch (r.action) {
-      case 'stay': win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; menuDo(() => { menu.message = 'Staying paused'; }); break;
-      case 'back': resume(); break;
-      case 'up': menuDo(() => menu.move(-1)); break;
-      case 'down': menuDo(() => menu.move(1)); break;
-      case 'left': menuDo(() => menu.change(-1)); break;
-      case 'right': menuDo(() => menu.change(1)); break;
-      case 'choose': menuDo(() => menu.activate()); break;
+      case 'stay': win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; menuDo((m) => { m.message = 'Staying paused'; }); break;
+      case 'back': goBack(); break;
+      case 'up': menuDo((m) => m.move(-1)); break;
+      case 'down': menuDo((m) => m.move(1)); break;
+      case 'left': menuDo((m) => m.change(-1)); break;
+      case 'right': menuDo((m) => m.change(1)); break;
+      case 'choose': menuDo((m) => m.activate()); break;
       case 'toggle': menuDo(() => toggleRenderer()); break;
       case 'volume': menuDo(() => volumeKey(r.dir)); break;
-      default: break;
+      default:
+        // On the Keys menu, Backspace or Delete clears the chosen key at once.
+        if (top() && top().menu === menus.keys && (e.code === 'Backspace' || e.code === 'Delete') && !e.repeat) {
+          e.preventDefault();
+          const row = menus.keys.row;
+          if (row && row.id.startsWith('key-')) { capturing = { action: row.id.slice(4), slot: menus.keys.slot }; captureKey(e); }
+        } else if (screen instanceof MainMenu) screen.wake();
+        break;
     }
   }
 
   // A point on the canvas in the game frame's coordinates.
   function framePoint(e) {
-    const r = canvas.getBoundingClientRect(), f = screenFrame(screen), v = viewport(canvas.width, canvas.height, f);
+    const r = canvas.getBoundingClientRect(), f = screen ? screenFrame(screen) : FRAME, v = viewport(canvas.width, canvas.height, f);
     const px = (e.clientX - r.left) * canvas.width / r.width, py = (e.clientY - r.top) * canvas.height / r.height;
     return { x: (px - v.ox) / v.scale + f.left, y: (py - v.oy) / v.scale + f.top };
   }
-  // Hovering selects only once the mouse really moves over the open menu: releasing the mouse capture
-  // (Escape) makes some browsers report the pointer where it lies, which must not move the selection.
-  let hoverArmed = false, hoverFrom = null;
+  // Hovering selects only once the mouse really moves over the menu after the mouse capture is released
+  // (Escape): some browsers then report the pointer where it lies, which must not move the selection.
+  let hoverArmed = true, hoverFrom = null;
   function menuHover(e) {
     if (!hoverArmed) {
       if (!hoverFrom) { hoverFrom = [e.clientX, e.clientY]; return; }
       if (Math.hypot(e.clientX - hoverFrom[0], e.clientY - hoverFrom[1]) < 4) return;
       hoverArmed = true;
     }
-    const p = framePoint(e), h = menu.hit(p.x, p.y);
-    if (h && h.index !== menu.index) menuDo(() => menu.select(h.index));
+    if (capturing) return;
+    const m = activeMenu(), p = framePoint(e), h = m && m.hit(p.x, p.y);
+    if (screen instanceof MainMenu) screen.wake();
+    if (h && (h.index !== m.index || (h.part.startsWith('slot') && Number(h.part[4]) !== m.slot))) menuDo((mm) => { mm.select(h.index); if (h.part.startsWith('slot')) mm.slot = Number(h.part[4]); });
   }
   function menuClick(e) {
-    const p = framePoint(e), h = menu.hit(p.x, p.y);
-    if (!h) return;
+    if (capturing) { cancelCapture(); return; }
+    const m = activeMenu(), p = framePoint(e), h = m && m.hit(p.x, p.y);
+    if (!h) { if (screen instanceof MainMenu) screen.wake(); return; }
     unlockAudio();
-    menuDo(() => { menu.select(h.index); if (h.part === 'left') menu.change(-1); else if (h.part === 'right') menu.change(1); else menu.activate(); });
+    menuDo((mm) => {
+      mm.select(h.index);
+      if (h.part === 'left') mm.change(-1);
+      else if (h.part === 'right') mm.change(1);
+      else { if (h.part.startsWith('slot')) mm.slot = Number(h.part[4]); mm.activate(); }
+    });
   }
+  // Gamepad on a menu: D-pad or stick moves, A chooses, B goes back, Start resumes a pause (and chooses
+  // on the main menu).
+  function menuPad(p) {
+    if (capturing) { if (p.back) cancelCapture(); return; }
+    if (p.up) menuDo((m) => m.move(-1)); if (p.down) menuDo((m) => m.move(1));
+    if (p.left) menuDo((m) => m.change(-1)); if (p.right) menuDo((m) => m.change(1));
+    if (p.accept || p.fire) menuDo((m) => m.activate());
+    else if (p.back) goBack();
+    else if (p.pause) { if (paused) resume(); else if (activeMenu() === mainMenu) menuDo((m) => m.activate()); }
+  }
+
+  // Gamepad: read every animation frame, whatever the screen.
+  let padStatusText = 'No gamepad found. Press a button on it to wake it.';
+  function pollPad() {
+    const nav = win.navigator;
+    if (!nav || !nav.getGamepads) return;
+    let pads;
+    try { pads = nav.getGamepads(); } catch { return; }
+    const r = gamepad.read(pads);
+    if (r.event === 'connected') { padStatusText = `Gamepad - ${gamepad.id}${gamepad.standard ? '' : ' (not the standard layout - buttons may differ)'}.`; if (top() && top().menu === menus.gamepad) draw(); }
+    // Lost, or another controller took over: pause as for a disconnect; the new one's held buttons and
+    // stick are ignored until released (gamepad.mjs).
+    if (r.event === 'disconnected' || r.event === 'replaced') {
+      const why = r.event === 'disconnected' ? 'The gamepad was disconnected.' : `The gamepad changed (now ${gamepad.id}).`;
+      padStatusText = why;
+      if (screen && !paused && !top()) pause(why, 'pad');
+    }
+    // Not focused (another window, a hidden tab): the pad does nothing, and whatever is held now
+    // must be let go before it counts again.
+    const focused = pageActive();
+    if (!focused) gamepad.clear();
+    const p = r.pressed, any = Object.values(p).some(Boolean);
+    if (screen instanceof MainMenu && screen.demo && !top()) { if (focused && any) mainWake(); input.setPad({}); return; }
+    if (scoresUp()) {
+      if (focused && any) {
+        if (p.up) scoresDo(() => scoreBoard.scroll(-1), -1); if (p.down) scoresDo(() => scoreBoard.scroll(1), 1);
+        if (p.left) scoresDo(() => scoreBoard.switchTable(-1)); if (p.right) scoresDo(() => scoreBoard.switchTable(1));
+        if (p.back) closeScores(); else screen.wake();
+      }
+      input.setPad({});
+      return;
+    }
+    if (activeMenu()) {
+      if (focused && !suspendBusy && any) menuPad(p);
+      input.setPad({});
+      return;
+    }
+    const h = r.held, running = focused && screen instanceof Game && !paused;
+    input.setPad(running ? { left: h.left, right: h.right, fire: h.fire } : {});
+    // The level select moves the way the press points, whatever the gameplay steering direction (M6 review).
+    for (const a of padRoute(p, { screen: screenKind(), paused, panel: false, focused, reverseKeys: false })) {
+      if (a.action === 'pause') pause('Gamepad pause pressed.', 'user');
+      else if (a.action === 'start') pending.start = true;
+      else if (a.action === 'quit') pending.quit = true;
+      else if (a.action === 'scroll') pending.scroll += a.dir;
+      else if (a.action === 'ring') input.mouseMove(a.dx, 0);
+      else if (a.action === 'click') pending.click = true;
+      else if (a.action === 'key') pending.keys.push(a.key);
+    }
+    if (running) {
+      if (p.zap) input.padZap();
+      if (p.fire) input.padFirePress();
+    }
+  }
+  const screenKind = () => (screen instanceof Game ? 'game' : screen instanceof GameOver ? 'gameover' : screen instanceof LevelSelect ? 'select' : screen instanceof TitleSequence ? 'title' : 'none');
 
   // ---- the main menu (M6B, owner direction): rows under the logo -----------------------------------
   let mainConsumed = false;
   const mainMenu = new PauseMenu([], { title: null, top: 336, labelX: 200, valueX: 330 });
   mainMenu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES';
-  // A suspended run for the current mode that can be resumed (checked as the options window does).
+  mainMenu.name = 'main';
+  // A suspended run for the current mode that can be resumed (checked as the settings list does).
   let mainRowsText = null;                         // the suspended-run text the rows were built from
   function resumable() {
     const m = modeName(), got = storage.loadSuspended(m);
@@ -9660,51 +9686,15 @@ function startApp(data, win = window, soundPack = null) {
   function refreshMainRows() {
     const rows = [
       { id: 'start', label: 'START GAME', act: () => { unlockAudio(); audio.resume(); capture(); toSelect(); draw(); } },
-      { id: 'mode', label: 'MODE', values: [[0, 'ARCADE'], [1, 'PRACTICE']], get: () => settings.restart,
-        set: (v) => { formChange(gameModeSelect, v); if (screen instanceof MainMenu) { screen.restart = settings.restart; screen.scoreTable = records.scores[modeName()]; } describe(); refreshMainRows(); } },
+      { id: 'mode', label: 'MODE', values: [[0, 'ARCADE'], [1, 'PRACTICE']], get: () => settings.restart, set: (v) => { settings.restart = v; applySettings(); } },
     ];
     const r = resumable();
-    if (r) rows.push({ id: 'resume', label: 'RESUME SUSPENDED RUN', act: () => { openOptions('Restoring the suspended run…'); resumeSuspended(r.mode, r.text); } });
+    if (r) rows.push({ id: 'resume', label: 'RESUME SUSPENDED RUN', act: () => resumeSuspended(r.mode, r.text) });
     rows.push({ id: 'scores', label: 'HIGH SCORES', act: () => openScores() });
-    rows.push({ id: 'settings', label: 'SETTINGS', act: () => openOptions('') });
+    rows.push({ id: 'settings', label: 'SETTINGS', act: () => openSettings() });
     mainMenu.setRows(rows);
   }
-  // The options window from the main menu: its main button goes back to the menu.
-  function openOptions(note) {
-    if (screen instanceof MainMenu) brand.step(null);
-    screen = null; mode = 'panel';
-    showPanel('Settings', 'Main menu goes back. Your choices are kept as you make them.', 'Main menu');
-    if (note) status.textContent = note;
-    showSuspended(); describe(); draw();
-  }
   function mainWake() { if (!(screen instanceof MainMenu)) return; if (screen.demo) { screen.stopDemo(); draw(); } screen.wake(); }
-  function mainDo(fn) {
-    if (!(screen instanceof MainMenu)) return;
-    if (screen.demo) { mainWake(); return; }       // the first press only ends the demo
-    screen.wake();
-    fn();
-    if (screen instanceof MainMenu) { if (screen.view === 'menu') menuLive.textContent = mainMenu.describe(); draw(); }
-  }
-  function mainKey(e) {
-    // Ctrl, Alt and Cmd alone do nothing here (they cannot be bound); Shift can be, so it goes on.
-    if (e.key === 'Meta' || e.key === 'Control' || e.key === 'Alt') return;
-    const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code));
-    if (r.action === 'browser') return;                      // browser shortcuts first
-    unlockAudio();
-    if (screen.demo) { if (r.prevent || !e.repeat) e.preventDefault(); if (!e.repeat) mainWake(); return; }
-    if (screen.view === 'scores') { scoresKey(e, r); return; }
-    if (r.prevent) e.preventDefault();
-    switch (r.action) {
-      case 'up': mainDo(() => mainMenu.move(-1)); break;
-      case 'down': mainDo(() => mainMenu.move(1)); break;
-      case 'left': mainDo(() => mainMenu.change(-1)); break;
-      case 'right': mainDo(() => mainMenu.change(1)); break;
-      case 'choose': mainDo(() => mainMenu.activate()); break;
-      case 'toggle': mainDo(() => toggleRenderer()); break;
-      case 'volume': mainDo(() => volumeKey(r.dir)); break;
-      default: screen.wake(); break;                         // Escape here has nothing to go back to
-    }
-  }
   // High Scores (PMO review): up / down (W / S, wheel, D-pad) scroll, Page Up / Down, Home / End jump;
   // left / right (A / D, the header's arrows) switch Arcade / Practice; Escape, Q or gamepad B go back.
   let scoreBoard = null;
@@ -9712,6 +9702,7 @@ function startApp(data, win = window, soundPack = null) {
     scoreBoard = new ScoreBoard(records.scores, modeName());
     screen.showScores();
     brand.step(null);                              // the mark belongs to the menu view
+    canvas.style.cursor = 'default';
     menuLive.textContent = scoreBoard.describe() + ' Escape goes back.';
     draw();
   }
@@ -9725,13 +9716,16 @@ function startApp(data, win = window, soundPack = null) {
   function scoresDo(fn, step = 0) {
     screen.wake();
     const moved = fn();
-    if (!(screen instanceof MainMenu) || screen.view !== 'scores') return;
+    if (!scoresUp()) return;
     if (!step) menuLive.textContent = scoreBoard.describe();
     else if (moved) menuLive.textContent = scoreBoard.describeStep(step);
     else menuLive.textContent = step < 0 ? 'Top of the table. ' + scoreBoard.describeStep(-1) : 'End of the table. ' + scoreBoard.describeStep(1);
     draw();
   }
-  function scoresKey(e, r) {
+  function scoresKey(e) {
+    const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code));
+    if (r.action === 'browser') return;
+    unlockAudio();
     let a = r.action;
     if (a === 'other') {
       const jumps = { PageDown: SCORES_VISIBLE - 1, PageUp: 1 - SCORES_VISIBLE, End: 99, Home: -99 };
@@ -9751,101 +9745,69 @@ function startApp(data, win = window, soundPack = null) {
     }
   }
 
-  function mainHover(e) {
-    screen.wake();
-    if (screen.demo || screen.view === 'scores') return;
-    const p = framePoint(e), h = mainMenu.hit(p.x, p.y);
-    if (h && h.index !== mainMenu.index) mainDo(() => mainMenu.select(h.index));
-  }
-  function mainClick(e) {
-    if (screen.demo) { mainWake(); return; }
-    if (screen.view === 'scores') { const p = framePoint(e), side = scoreBoard.hit(p.x, p.y); if (side) scoresDo(() => scoreBoard.switchTable(side === 'left' ? -1 : 1)); else screen.wake(); return; }
-    const p = framePoint(e), h = mainMenu.hit(p.x, p.y);
-    if (!h) { screen.wake(); return; }
-    mainDo(() => { mainMenu.select(h.index); if (h.part === 'left') mainMenu.change(-1); else if (h.part === 'right') mainMenu.change(1); else mainMenu.activate(); });
-  }
-
   // ---- sound ----------------------------------------------------------------------------------
-  function showAudioState() {
+  function audioStateText() {
     const s = audio.state;
-    audioState.textContent = s === 'unavailable' ? 'No sound in this browser (Web Audio missing).'
+    return s === 'unavailable' ? 'No sound in this browser (Web Audio missing).'
       : s === 'failed' ? 'Sound could not be started in this browser.'
         : s === 'locked' ? 'Sound starts with the first click or key.'
-          : settings.muted ? 'Sound muted.' : `Sound on (${settings.masterVolume}%).`;
+          : settings.muted ? 'Sound muted.' : `Sound on (volume ${settings.masterVolume}).`;
   }
-  function unlockAudio() { audio.unlock(); showAudioState(); }
+  function unlockAudio() { audio.unlock(); }
   // Original -/+ keys: the volume in eight steps (SKVolume 0..8), here the master volume.
   function volumeKey(dir) {
     const v = settings.masterVolume;
-    const next = dir < 0 ? [...VOLUME_STEPS].reverse().find((x) => x < v) ?? 0 : VOLUME_STEPS.find((x) => x > v) ?? 100;
-    masterVolume.value = String(next);
-    readOptions();
+    settings.masterVolume = dir < 0 ? [...VOLUME_STEPS].reverse().find((x) => x < v) ?? 0 : VOLUME_STEPS.find((x) => x > v) ?? 100;
+    applySettings();
   }
 
   // ---- drawing --------------------------------------------------------------------------------
   function resize() {
     // Redux draws more per line, so it caps the backing store: at most 2x the CSS size and about
-    // 8 million pixels. Classic keeps the full device resolution, as before.
-    const redux = display.reduxShown, r = canvas.getBoundingClientRect();
+    // 8 million pixels. Classic keeps the full device resolution, as before. The menus are always Redux.
+    const redux = display.reduxShown || !(screen instanceof Game), r = canvas.getBoundingClientRect();
     let dpr = win.devicePixelRatio || 1;
     if (redux) dpr = Math.min(dpr, 2, Math.sqrt(8.3e6 / Math.max(1, r.width * r.height)));
     const w = Math.max(320, Math.round(r.width * dpr)), h = Math.max(240, Math.round(r.height * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     draw();
   }
-  // The whole picture of the screen: the display's frame, the title mark, and the main or pause menu.
-  // look ('classic' or 'A' / 'B' / 'C'): draw as that renderer (evidence), else the one shown.
-  function drawOn(c, { advanced = false, look = null, menus = true } = {}) {
-    const as = look ? (look === 'classic' ? 'classic' : 'redux') : undefined, appearance = look && look !== 'classic' ? look : undefined;
-    display.draw(c, screen, { overlay: screen instanceof TitleSequence || (screen instanceof MainMenu && !screen.demo && screen.view === 'menu') ? brand.lines : null, advanced, as, appearance });
-    if (!menus) return;
-    if (menuOpen && screen instanceof Game) display.drawPauseMenu(c, screen, menu.lines(), { as, appearance });
-    else if (screen instanceof MainMenu && !screen.demo) display.drawPauseMenu(c, screen, screen.view === 'scores' ? scoreBoard.lines() : mainMenu.lines(), { dim: false, as, appearance });
+  // Screens drawn as menus, in the selected Redux appearance whatever the gameplay renderer: the main menu
+  // (not its demos, which are gameplay), the level select and the game over / name entry.
+  const menuScreen = (sc) => (sc instanceof MainMenu ? !sc.demo : sc instanceof LevelSelect || sc instanceof GameOver);
+  // The whole picture: the screen, the title mark, the menu that is up and the toast. look ('classic' or
+  // 'A' / 'B' / 'C'): draw the screen as that renderer (evidence), else as its kind wants it.
+  function drawOn(c, { advanced = false, look = null, menus: withMenus = true } = {}) {
+    const appearance = look && look !== 'classic' ? look : settings.appearance;
+    if (screen) {
+      const as = look ? (look === 'classic' ? 'classic' : 'redux') : menuScreen(screen) ? 'redux' : undefined;
+      display.draw(c, screen, { overlay: screen instanceof TitleSequence || (screen instanceof MainMenu && !screen.demo && screen.view === 'menu') ? brand.lines : null, advanced, as, appearance: look ? appearance : as === 'redux' ? settings.appearance : undefined });
+    } else { c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#000'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); }
+    if (!withMenus) return;
+    const m = activeMenu();
+    if (scoresUp()) display.drawPauseMenu(c, screen, scoreBoard.lines(), { dim: false, as: 'redux', appearance });
+    else if (m) display.drawPauseMenu(c, screen, m.lines(), { dim: !!screen && !(screen instanceof MainMenu), as: 'redux', appearance });
+    if (toastText) {
+      const text = vectorText(toastText), list = [];
+      textLines(text, Math.max(4, 632 - text.length * 9), 22, 2, list, 636);
+      display.drawPauseMenu(c, screen, { message: list }, { dim: false, as: 'redux', appearance });
+    }
   }
-  function draw(advanced = false) {
-    if (screen) drawOn(ctx, { advanced });
-    else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-  }
+  function draw(advanced = false) { drawOn(ctx, { advanced }); }
 
   function resume() {
     if (suspendBusy) return;                       // a suspend or a restore is being checked
     if (resumeTimer) { win.clearTimeout(resumeTimer); resumeTimer = null; }
-    closeMenu();
-    paused = false; pausedBy = null; showOverlay(false); input.clear(); gamepad.clear(); acc = 0; last = null;
-    unlockAudio(); audio.resume(); canvas.focus(); capture(); describe();
+    clearMenus();
+    paused = false; pausedBy = null; input.clear(); gamepad.clear(); acc = 0; last = null;
+    unlockAudio(); audio.resume(); canvas.focus(); capture(); describe(); draw();
   }
   // Optional auto-resume: only after a pause caused by the window or tab, one second after it is back,
   // and only if nothing else has happened meanwhile; held input is cleared as for a manual resume.
   function maybeAutoResume() {
     if (!settings.autoResume || !paused || pausedBy !== 'focus' || resumeTimer || doc.hidden) return;
-    text.textContent = 'Resuming in one second… (press Resume now, or Escape to stay paused)';
-    if (menuOpen) { menu.message = 'Resuming in one second - Esc stays paused'; draw(); }
+    if (top() && top().menu === pauseMenu || top() && top().menu === shortPause) { top().menu.message = 'Resuming in one second - Esc stays paused'; menuLive.textContent = 'Resuming in one second. Escape stays paused.'; draw(); }
     resumeTimer = win.setTimeout(() => { resumeTimer = null; if (paused && pausedBy === 'focus' && !doc.hidden && doc.hasFocus()) resume(); }, 1000);
-  }
-
-  // The options window is modal (aria-modal): while it is up, the playfield behind it is inert, so Tab
-  // and Shift+Tab stay inside the window instead of reaching the canvas (M5).
-  function showOverlay(shown) {
-    overlay.hidden = !shown;
-    canvas.inert = shown;
-  }
-  function showPanel(title, body, button) {
-    closeMenu();                                   // the options window and the pause menu never show together
-    heading.textContent = title;
-    text.textContent = body;
-    primary.textContent = button;
-    const gamePause = paused && screen instanceof Game;
-    saveButton.hidden = !gamePause;
-    saveButton.disabled = !(gamePause && screen.phase === 'play' && !review);   // GamePause.c: only during play
-    endButton.hidden = !gamePause;
-    restartButton.hidden = !gamePause;
-    shellOptions.disabled = inGame();
-    status.textContent = '';
-    closeConfirm();
-    showSuspendButton();
-    showOverlay(true);
-    drawPreview();
-    primary.focus();
   }
 
   function describe() {
@@ -9855,7 +9817,7 @@ function startApp(data, win = window, soundPack = null) {
       note.textContent = prefix + `${m} · level ${screen.level.lvNumber}` + (screen.level.doomsday === 1 ? ' · doomsday level' : '');
     } else if (screen instanceof LevelSelect) note.textContent = `${m} · choose a starting level: move the mouse, wheel or arrow keys; click or any key starts; Q or Return goes back`;
     else if (screen instanceof TitleSequence) note.textContent = `${m} · click or press a key to choose a starting level`;
-    else if (screen instanceof MainMenu) note.textContent = `${m} · main menu: arrow keys or mouse choose, Enter or a click selects`;
+    else if (screen instanceof MainMenu) note.textContent = `${m} · main menu: arrow keys, mouse or gamepad choose; Enter, a click or A selects; Escape goes back`;
     else if (screen instanceof GameOver) note.textContent = `${m} · game over`;
     else note.textContent = prefix;
   }
@@ -9869,21 +9831,21 @@ function startApp(data, win = window, soundPack = null) {
   }
 
   // ---- screens --------------------------------------------------------------------------------
-  function toTitle(afterGameTable) {
-    screen = new TitleSequence(data, { rngSeed: freshSeed(), restart: settings.restart, scoreTable: records.scores[modeName()] });
-    if (afterGameTable) screen.afterGame(afterGameTable);
-    describe();
-  }
   // The main menu (M6B, owner direction): where the game opens, and where a game, the level select's
-  // back and the settings window return to.
+  // back and a suspended run return to.
   function toMainMenu() {
-    if (doc.pointerLockElement === canvas) doc.exitPointerLock();   // the menu's rows want the pointer
+    if (doc.pointerLockElement === canvas) { doc.exitPointerLock(); hoverArmed = false; hoverFrom = null; }   // the menu's rows want the pointer
     screen = new MainMenu(data, { rngSeed: freshSeed(), restart: settings.restart, scoreTable: records.scores[modeName()] });
+    brand.step(null);
     mainMenu.index = 0; refreshMainRows();
+    mainMenu.message = pendingNote; pendingNote = '';
+    canvas.style.cursor = 'default';
+    resize();
     describe();
   }
   function toSelect() {
     screen = new LevelSelect(data, { restart: settings.restart, highestLastLevel: arcadeLimit(progress, sessionHighest, settings.progression), saved: records.saved[modeName()], memory: selectMemory });
+    canvas.style.cursor = '';
     describe();
   }
   function toGame(level, saved) {
@@ -9892,41 +9854,50 @@ function startApp(data, win = window, soundPack = null) {
     replay = { seed, startLevel: level, saved: saved ? { ...records.saved[modeName()] } : null, restart: settings.restart, options: { ...screen.options }, optionChanges: [], steps: [], assists: { autofire: settings.autofire },
       scoreTable: records.scores[modeName()].map((e) => ({ ...e })) };   // the table this game was given (it shows the score to beat)
     run = { id: newRunId(), startLevel: saved ? records.saved[modeName()].lvnum : level, level, saved, restart: settings.restart, steps: 0, assisted: settings.autofire !== 'off', ended: false };
+    canvas.style.cursor = '';
+    resize();
     describe();
   }
   function toGameOver(game) {
     endRun(game);
     screen = new GameOver(data, { score: game.hero.score, restart: settings.restart, table: records.scores[modeName()], rngSeed: freshSeed() });
+    resize();
     describe();
   }
   function gameOverDone(go) {
     if (go.rank < 51) {
       records.scores[modeName()] = go.table;
-      if (!storage.saveRecords(records)) status.textContent = 'Scores could not be stored in this browser.';
+      if (!storage.saveRecords(records)) pendingNote = 'Scores could not be stored in this browser.';
     }
     toMainMenu();
   }
 
+  // A review start (?level, ?seed): a notice with Start (pointer capture and sound need the click), and
+  // the same after its game is over. No menus, tables or progress.
+  function reviewNotice(title, text, label) {
+    screen = null;
+    clearMenus();
+    const m = new PauseMenu([{ id: 'start', label, act: () => begin() }], { title, top: 200, labelX: 250, body: [text] });
+    m.hint = 'ENTER OR CLICK';
+    m.name = 'review';
+    push(m, () => {});
+  }
   function begin() {
     unlockAudio();
     audio.resume();
-    showOverlay(false);
+    clearMenus();
     paused = false;
     input.clear();
     acc = 0; last = null;
     canvas.focus();
-    if (!screen) {
-      mode = 'run';
-      // A review start goes into its game (the mouse is captured, as before); the main menu keeps the
-      // pointer free for its rows, and captures it when a game is chosen.
-      if (review) { capture(); toGame(review.level, false); } else toMainMenu();
-    } else capture();
-    describe();
+    capture();
+    toGame(review.level, false);
+    describe(); draw();
   }
 
   // by: 'user' (P, Escape, a button), 'focus' (window or tab), 'pad' (gamepad lost), 'capture'.
   function pause(reason, by = 'user') {
-    if (paused || overlay.hidden === false) return;
+    if (paused || top() || !screen) return;
     if (screen instanceof MainMenu) return;          // the main menu has nothing to pause (a demo just goes on)
     paused = true;
     pausedBy = by;
@@ -9936,10 +9907,7 @@ function startApp(data, win = window, soundPack = null) {
     dragging = false;
     if (doc.pointerLockElement === canvas) doc.exitPointerLock();
     audio.suspend();                               // stop now; nothing is kept to play later
-    // A game pauses to the vector pause menu (M6B); the title, level select and name entry keep the
-    // options window.
-    if (screen instanceof Game) openMenu(by === 'user' ? '' : reason.replace(/\.$/, ''));
-    else showPanel('Paused', reason + ' Nothing happens while paused; select Resume to continue.', 'Resume');
+    openPauseMenu(by === 'user' ? '' : reason.replace(/\.$/, ''));
     draw();
   }
 
@@ -9968,8 +9936,7 @@ function startApp(data, win = window, soundPack = null) {
         if (doc.pointerLockElement === canvas) doc.exitPointerLock();
         if (review) {
           paused = false;
-          showPanel('Review game over', `Score ${screen.hero.score}, level ${screen.level.lvNumber}. Review starts are not recorded.`, 'Play again');
-          screen = null;
+          reviewNotice('REVIEW GAME OVER', `Score ${screen.hero.score}, level ${screen.level.lvNumber}. Review starts are not recorded.`, 'PLAY AGAIN');
           return 'stop';
         }
         toGameOver(screen);
@@ -9977,20 +9944,20 @@ function startApp(data, win = window, soundPack = null) {
       return null;
     }
     const raw = input.take();
-    if (screen instanceof MainMenu) {               // its rows act at once (mainKey, mainClick)
+    if (screen instanceof MainMenu) {               // its rows act at once (menu input)
       screen.step({ counting: pageActive() });      // no idle count, so no demo, while unfocused (PMO review)
       // Besides the storage event, check the slot once a second: some browsers do not deliver the event
       // between tabs reliably. The Resume row is rebuilt only when the stored text has changed.
       if (screen instanceof MainMenu && screen.stepCount % 20 === 0) {
         const got = storage.loadSuspended(modeName());
-        if ((got.text ?? null) !== mainRowsText) { refreshMainRows(); draw(); }
+        if ((got.text ?? null) !== mainRowsText) { refreshMainRows(); if (top() && top().menu === menus.suspended) menus.suspended.refresh(); draw(); }
       }
       return null;
     }
     if (screen instanceof TitleSequence) {
       const r = screen.step({ start: presses.start || presses.click, quit: presses.quit });
       if (r === 'start') toSelect();
-      else if (r === 'quit') { screen = null; mode = 'panel'; showPanel('Arashi Redux', 'Options: the original start-up dialog.', 'Start'); return 'stop'; }
+      else if (r === 'quit') toMainMenu();
       return null;
     }
     if (screen instanceof LevelSelect) {
@@ -10018,14 +9985,17 @@ function startApp(data, win = window, soundPack = null) {
     if (t !== infoShown) { info.textContent = t; infoShown = t; }
   }
 
+  // The main menu keeps running under its settings menus (no logo, no demo countdown); anything else
+  // stops while a menu is up.
+  const running = () => !!screen && !paused && (!top() || screen instanceof MainMenu);
   function frame(now) {
     pollPad();
-    if (screen && !paused && overlay.hidden) {
+    if (running()) {
       if (last === null) last = now;
       acc += now - last;
       last = now;
       let steps = 0;
-      while (screen && acc >= screen.stepTicks() * TICK_MS && steps < MAX_STEPS_PER_FRAME) {
+      while (running() && acc >= screen.stepTicks() * TICK_MS && steps < MAX_STEPS_PER_FRAME) {
         acc -= screen.stepTicks() * TICK_MS;
         steps++;
         if (stepScreen() === 'stop') break;
@@ -10033,8 +10003,8 @@ function startApp(data, win = window, soundPack = null) {
       if (steps >= MAX_STEPS_PER_FRAME) acc = 0;
       if (steps) { draw(true); showInfo(); }
       // Decorative fallback: the frame interval while a Redux appearance runs (never the game's speed).
-      if (display.reduxShown && settings.decorFallback === 'auto' && budgetLast !== null && frameBudget.feed(now - budgetLast)) {
-        display.lite = true; showRendererState(); showToast('Redux decorations lightened for speed');
+      if (screen instanceof Game && display.reduxShown && settings.decorFallback === 'auto' && budgetLast !== null && frameBudget.feed(now - budgetLast)) {
+        display.lite = true; showToast('Redux decorations lightened for speed');
       }
       budgetLast = now;
     } else { budgetLast = null; frameBudget.reset(); }
@@ -10042,79 +10012,28 @@ function startApp(data, win = window, soundPack = null) {
   }
 
   // ---- controls -------------------------------------------------------------------------------
-  primary.addEventListener('click', () => {
-    if (paused) { resume(); return; }
-    screen = null;
-    begin();
-  });
-  saveButton.addEventListener('click', () => {
-    if (!(screen instanceof Game) || screen.phase !== 'play' || review) return;
-    records.saved[modeName()] = screen.saveRecord();
-    status.textContent = storage.saveRecords(records) ? `Game saved (${settings.restart ? 'Practice' : 'Arcade'}): level ${screen.level.lvNumber}, score ${screen.hero.score}.` : 'The game could not be saved in this browser.';
-  });
-  // Quick restart: the run ends (progress and statistics count it, as for End game) but its score is
-  // not entered in the table; a new game starts the same way (same level, or the saved game again).
-  suspendButton.addEventListener('click', requestSuspend);
-  // Another tab stored, replaced or removed a suspended run: the options list and the main menu's
-  // Resume row follow (PMO review). Resuming still acts only on the exact record shown, under the lock.
+  // Another tab stored, replaced or removed a suspended run: the main menu's Resume row and the settings
+  // list follow (PMO review). Resuming still acts only on the exact record shown, under the lock.
   win.addEventListener('storage', (e) => {
     if (e.key !== null && !String(e.key).startsWith(SUSPEND_KEY_PREFIX)) return;
-    if (!suspendBusy) showSuspended();
-    if (screen instanceof MainMenu) { refreshMainRows(); draw(); }
-  });
-  restartButton.addEventListener('click', () => {
-    if (!(screen instanceof Game) || !run) return;
-    const again = { level: run.level, saved: run.saved };
-    screen.quit();
-    endRun(screen);
-    toGame(again.level, again.saved);
-    resume();
-  });
-  endButton.addEventListener('click', () => {
-    if (!(screen instanceof Game)) return;
-    closeMenu();
-    screen.quit();                                // GameLoop.c: Q, Escape or Return ends the game
-    paused = false;
-    showOverlay(false);
-    input.clear();
-    acc = 0; last = null;
-    stepScreen();
+    if (suspendBusy) return;
+    if (top() && top().menu === menus.suspended) menus.suspended.refresh();
+    if (screen instanceof MainMenu) refreshMainRows();
     draw();
   });
-  for (const control of [modeSelect, sensSelect, reverseKeys, gameModeSelect, fuseScores, muted, loudSounds, audioMixing, soundSet, appearanceSelect, reduxBackgroundSelect, backgroundSelect, reduceMotionSelect, decorFallbackBox, reduceFlashSelect, titleSelect,
-    progressionSelect, wheelBox, reverseWheelBox, autofireSelect, padEnabled, hudInfoBox, autoResumeBox, $('mouse-0'), $('mouse-1'), $('mouse-2'), $('pad-fire'), $('pad-zap'), $('pad-pause')]) control.addEventListener('change', () => { readOptions(); showProgress(); });
-  padDeadZone.addEventListener('input', readOptions);
-  reverseKeys.addEventListener('change', () => { if (!capturing) showKeys(); });
-  for (const b of [0, 1, 2]) for (const a of MOUSE_ACTIONS) { const o = doc.createElement('option'); o.value = a; o.textContent = a === 'none' ? 'Nothing' : ACTION_LABELS[a]; $('mouse-' + b).appendChild(o); }
-  for (const a of PAD_ACTIONS) for (const [i, name] of Object.entries(PAD_BUTTON_NAMES)) { const o = doc.createElement('option'); o.value = i; o.textContent = name; $('pad-' + a).appendChild(o); }
-  presetSelect.addEventListener('change', () => { applyControlPreset(presetSelect.value); controlsStatus.textContent = presetSelect.value === 'custom' ? 'Change keys below.' : 'Keys and mouse buttons set to the ' + presetSelect.value + ' preset.'; });
-  $('restore-controls').addEventListener('click', restoreControls);
-  $('reset-progress').addEventListener('click', () => askConfirm('Forget the Arcade progress (highest level completed)? Scores, saved games and statistics stay.', () => {
-    sessionHighest = 9;
-    status.textContent = updateProgress(resetProgress) ? 'Arcade progress reset: starts up to level 9 again.' : 'Progress reset for now, but could not be stored.';
-    showProgress();
-  }));
-  $('reset-stats').addEventListener('click', () => askConfirm('Reset the statistics? Progress, scores and saved games stay.', () => {
-    status.textContent = updateProgress(resetStats) ? 'Statistics reset.' : 'Statistics reset for now, but could not be stored.';
-    showProgress();
-  }));
-  $('confirm-yes').addEventListener('click', () => { if (suspendBusy) return; const a = confirmAction; closeConfirm(); if (a) a(); });
-  $('confirm-no').addEventListener('click', () => { closeConfirm(); status.textContent = 'Cancelled: nothing was changed.'; });
-  for (const control of [masterVolume, sfxVolume]) control.addEventListener('input', readOptions);
   if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener('change', (e) => { systemReducedMotion = e.matches; applyDisplay(); draw(); });
-  for (const id of SOUND_IDS) {
-    if (UNREACHED.includes(id)) continue;
-    const o = doc.createElement('option');
-    o.value = o.textContent = id;
-    soundCheck.appendChild(o);
-  }
-  $('preset-original').addEventListener('click', () => applyPreset(ORIGINAL_PRESET, [...new Set([...settings.explicit, ...Object.keys(ORIGINAL_PRESET)])]));
-  $('preset-default').addEventListener('click', () => applyPreset(visualDefaults(), []));
-  soundPlay.addEventListener('click', () => { audio.preview(soundCheck.value); showAudioState(); });
 
   canvas.addEventListener('mousedown', (e) => {
-    if (menuOpen) { e.preventDefault(); if (e.button === 0) menuClick(e); return; }
-    if (screen instanceof MainMenu && !paused && overlay.hidden) { e.preventDefault(); unlockAudio(); mainConsumed = true; if (e.button === 0) mainClick(e); else mainWake(); return; }
+    if (credits.open) return;
+    if (suspendBusy) { e.preventDefault(); return; }
+    if (scoresUp()) {
+      e.preventDefault(); unlockAudio(); mainConsumed = true;
+      const p = framePoint(e), side = e.button === 0 && scoreBoard.hit(p.x, p.y);
+      if (side) scoresDo(() => scoreBoard.switchTable(side === 'left' ? -1 : 1)); else screen.wake();
+      return;
+    }
+    if (screen instanceof MainMenu && screen.demo && !top()) { e.preventDefault(); unlockAudio(); mainConsumed = true; mainWake(); return; }
+    if (activeMenu()) { e.preventDefault(); mainConsumed = true; if (e.button === 0) menuClick(e); else if (screen instanceof MainMenu) screen.wake(); return; }
     if (paused || !screen) return;
     e.preventDefault();
     unlockAudio();
@@ -10126,23 +10045,22 @@ function startApp(data, win = window, soundPack = null) {
   win.addEventListener('mouseup', (e) => {
     if (e.button === 0) dragging = false;
     input.mouseUp(e.button);                       // always: a button let go on another screen is up
-    if (mainConsumed) { mainConsumed = false; return; }   // the main menu took this click on mousedown
-    if (!(screen instanceof Game) && screen && !paused && overlay.hidden && e.button === 0) pending.click = true;   // mouseUp starts, chooses, picks
+    if (mainConsumed) { mainConsumed = false; return; }   // a menu took this click on mousedown
+    if (!(screen instanceof Game) && screen && !paused && !top() && e.button === 0) pending.click = true;   // mouseUp starts, chooses, picks
   });
   doc.addEventListener('mousemove', (e) => {
-    if (menuOpen) { if (e.target === canvas) menuHover(e); return; }
-    if (screen instanceof MainMenu && !paused && overlay.hidden) { if (e.target === canvas) mainHover(e); return; }
+    if (activeMenu() || scoresUp() || (screen instanceof MainMenu)) {
+      if (e.target === canvas && activeMenu() && !suspendBusy) menuHover(e);
+      else if (screen instanceof MainMenu) screen.wake();
+      return;
+    }
     if (paused || !screen) return;
     if (doc.pointerLockElement === canvas || dragging) input.mouseMove(e.movementX, e.movementY);
   });
   canvas.addEventListener('wheel', (e) => {
-    if (menuOpen) { e.preventDefault(); if (e.deltaY) menuDo(() => menu.move(Math.sign(e.deltaY))); return; }
-    if (screen instanceof MainMenu && !paused && overlay.hidden) {
-      e.preventDefault();
-      if (e.deltaY && screen.view === 'scores' && !screen.demo) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)), Math.sign(e.deltaY));
-      else if (e.deltaY) mainDo(() => mainMenu.move(Math.sign(e.deltaY)));
-      return;
-    }
+    if (scoresUp()) { e.preventDefault(); if (e.deltaY) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)), Math.sign(e.deltaY)); return; }
+    if (screen instanceof MainMenu && screen.demo && !top()) { e.preventDefault(); mainWake(); return; }
+    if (activeMenu()) { e.preventDefault(); if (e.deltaY && !suspendBusy && !capturing) menuDo((m) => m.move(Math.sign(e.deltaY))); return; }
     if (paused || !screen) return;
     e.preventDefault();
     if (!settings.wheel && screen instanceof Game) return;
@@ -10151,25 +10069,33 @@ function startApp(data, win = window, soundPack = null) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('auxclick', (e) => e.preventDefault());
 
-  // The order of the rules is in routing.mjs keyRoute: browser shortcuts first, always.
+  // The order of the rules is in routing.mjs keyRoute (and menuKeyAction): browser shortcuts first, always.
   win.addEventListener('keydown', (e) => {
+    if (credits.open) return;                       // the credits window takes its own keys (Escape closes it)
+    // A page control below the playfield (the credits button) has the keyboard focus: its keys are its own.
+    if (e.target && e.target !== canvas && e.target.closest && e.target.closest('footer')) return;
     if (e.key === 'Meta') input.releaseKeys();      // macOS: no key-up arrives for keys let go while Cmd is down
-    if (menuOpen && paused && screen instanceof Game && !suspendBusy) { menuKey(e); return; }
-    if (screen instanceof MainMenu && !paused && overlay.hidden && !suspendBusy) { mainKey(e); return; }
-    // Escape in the full options window of a paused game goes back to the pause menu.
-    if (e.code === 'Escape' && !e.repeat && !overlay.hidden && paused && screen instanceof Game && !capturing && !suspendBusy && !confirmAction && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      e.preventDefault(); showOverlay(false); openMenu(''); draw(); return;
+    if (capturing) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      e.preventDefault(); e.stopPropagation(); captureKey(e); return;
     }
-    const active = !!screen && !paused && overlay.hidden;
-    const inField = !!(e.target && /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox');
+    if (suspendBusy) { if (!(e.ctrlKey || e.altKey || e.metaKey)) e.preventDefault(); return; }   // a status screen: nothing changes
+    if (screen instanceof MainMenu && screen.demo && !top()) {
+      if (e.key === 'Meta' || e.key === 'Control' || e.key === 'Alt' || e.ctrlKey || e.altKey || e.metaKey) return;
+      unlockAudio(); e.preventDefault(); if (!e.repeat) mainWake(); return;
+    }
+    if (scoresUp()) { scoresKey(e); return; }
+    if (activeMenu()) {
+      if (e.key === 'Meta' || e.key === 'Control' || e.key === 'Alt') return;   // they cannot be bound
+      menuKey(e); return;
+    }
+    const active = !!screen && !paused && !top();
     const bound = actionForKey(settings.keys, e.code);
-    const r = keyRoute({ code: e.code, key: e.key, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, inField },
-      { capturing: !!capturing, resumePending: !!resumeTimer, screen: screenKind(), active, bound, reverseKeys: false });
-    if (suspendBusy && r.route !== 'browser') { e.preventDefault(); return; }   // modal while checking or restoring
+    const r = keyRoute({ code: e.code, key: e.key, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, inField: false },
+      { capturing: false, resumePending: !!resumeTimer, screen: screenKind(), active, bound, reverseKeys: false });
     if (r.prevent) e.preventDefault();
     if (r.route === 'browser' || r.route === 'ignore') return;
-    if (r.route === 'capture') { e.stopPropagation(); captureKey(e); return; }
-    if (r.route === 'stay-paused') { win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; text.textContent = 'Staying paused. Select Resume to continue.'; return; }
+    if (r.route === 'stay-paused') { win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; return; }
     if (r.route === 'volume') { volumeKey(r.dir); return; }
     if (r.route === 'pause') { pause(e.code === 'Escape' ? 'Escape pressed.' : keyLabel(e.code) + ' pressed.', 'user'); return; }
     if (r.route === 'toggle-renderer') { toggleRenderer(); return; }
@@ -10184,7 +10110,7 @@ function startApp(data, win = window, soundPack = null) {
   const pageActive = () => !doc.hidden && (typeof doc.hasFocus !== 'function' || doc.hasFocus());
   // The main menu in the background: no demo, no sound; the idle count starts again on return.
   function menuToBackground() { if (screen.demo) { screen.stopDemo(); draw(); } screen.wake(); audio.suspend(); }
-  function menuToForeground() { if (screen instanceof MainMenu && !paused && overlay.hidden) { screen.wake(); audio.resume(); } }
+  function menuToForeground() { if (screen instanceof MainMenu && !paused) { screen.wake(); audio.resume(); } }
   win.addEventListener('focus', menuToForeground);
   win.addEventListener('blur', () => {
     if (screen instanceof MainMenu) { menuToBackground(); return; }   // nothing to lose on the menu
@@ -10199,16 +10125,21 @@ function startApp(data, win = window, soundPack = null) {
   win.addEventListener('gamepadconnected', () => pollPad());
   win.addEventListener('gamepaddisconnected', () => pollPad());
   doc.addEventListener('pointerlockchange', () => {
-    if (doc.pointerLockElement !== canvas && screen && !paused && overlay.hidden && !captureFailed && !dragging) pause('Mouse capture was released.', 'capture');
+    if (doc.pointerLockElement !== canvas) { hoverArmed = false; hoverFrom = null; }
+    if (doc.pointerLockElement !== canvas && screen && !paused && !top() && !(screen instanceof MainMenu) && !captureFailed && !dragging) pause('Mouse capture was released.', 'capture');
   });
   doc.addEventListener('pointerlockerror', () => { captureFailed = true; });
   win.addEventListener('resize', resize);
+  // Credits and licences: the notices the licences ask for, in a plain window from the page footer.
+  creditsOpen.addEventListener('click', () => { if (screen instanceof Game && !paused) pause('Credits opened.', 'user'); if (credits.showModal) credits.showModal(); else credits.setAttribute('open', ''); });
+  credits.addEventListener('close', () => canvas.focus());
 
   // Handle for browser checks and for saving a replay from the console.
+  const menuInfo = (m) => (m ? { name: m.name || null, title: m.title, row: m.row ? m.row.id : null, rows: m.rows.map((r) => r.id), value: m.valueOf(m.row), message: m.message, body: m.bodyLines, slot: m.slot, capture: !!m.capture, help: m.helpOf(m.row), first: m.first } : null);
   win.__arashi = {
     get screen() { return screen; },
     get game() { return screen instanceof Game ? screen : null; },
-    get mode() { return !screen ? 'panel' : paused ? 'paused' : screen instanceof Game ? (screen.phase === 'over' ? 'over' : 'running') : screen.constructor.name; },
+    get mode() { return !screen ? 'notice' : paused ? 'paused' : screen instanceof Game ? (screen.phase === 'over' ? 'over' : 'running') : screen.constructor.name; },
     get replay() { return replay; },
     get captureFailed() { return captureFailed; },
     get highestLastLevel() { return arcadeLimit(progress, sessionHighest, settings.progression); },
@@ -10223,22 +10154,40 @@ function startApp(data, win = window, soundPack = null) {
     get audioClock() { return audioClock; },
     get brand() { return brand; },
     records, settings, review, input, pause, audio, display, storageProblems: storage.problems, toggleRenderer, frameBudget, openSettings,
+    get storageNote() { return storageNote(); },
     // Evidence (tools/m6b-capture.mjs): the current screen drawn into another canvas as a given look.
-    drawTo: (canvas, look, menus = true) => { if (screen) drawOn(canvas.getContext('2d'), { look, menus }); },
-    get mainMenu() { return screen instanceof MainMenu ? { resumeId: (() => { try { return mainRowsText && mainMenu.rows.some((r) => r.id === 'resume') ? JSON.parse(mainRowsText).id : null; } catch { return null; } })(), demo: !!screen.demo, view: screen.view, table: scoreBoard && scoreBoard.table, first: scoreBoard && scoreBoard.first, row: mainMenu.row.id, rows: mainMenu.rows.map((r) => r.id), value: mainMenu.valueOf(mainMenu.row), idle: screen.idle, redux: !!screen.brandSource } : null; },
-    get menu() { return { open: menuOpen, row: menu.row.id, message: menu.message, rows: menu.rows.map((r) => r.id), value: menu.valueOf(menu.row) }; },
+    drawTo: (canvas, look, menus = true) => { drawOn(canvas.getContext('2d'), { look, menus }); },
+    get mainMenu() { return screen instanceof MainMenu ? { resumeId: (() => { try { return mainRowsText && mainMenu.rows.some((r) => r.id === 'resume') ? JSON.parse(mainRowsText).id : null; } catch { return null; } })(), demo: !!screen.demo, view: screen.view, table: scoreBoard && scoreBoard.table, first: scoreBoard && scoreBoard.first, row: mainMenu.row.id, rows: mainMenu.rows.map((r) => r.id), value: mainMenu.valueOf(mainMenu.row), message: mainMenu.message, idle: screen.idle, redux: !!screen.brandSource, sinceLogo: screen.sinceLogo } : null; },
+    // The pause menu (open: a paused screen with it at the bottom of the stack).
+    get menu() { const m = stack[0] && (stack[0].menu === pauseMenu || stack[0].menu === shortPause) ? stack[0].menu : pauseMenu; return { open: paused && !!stack[0] && stack[0].menu === m, row: m.row.id, message: m.message, rows: m.rows.map((r) => r.id), value: m.valueOf(m.row) }; },
+    // Every menu: the stack (bottom first) and the one that takes input.
+    get menus() { return { stack: stack.map((x) => x.menu.name || x.menu.title), active: menuInfo(activeMenu()), capturing: capturing ? { ...capturing } : null, scores: scoresUp() }; },
+    // Browser checks: where a row of the menu that is up is on the page (part: 'row', 'left', 'right',
+    // 'slot0', 'slot1'), in CSS pixels, or null when it is not shown.
+    menuPoint: (id, part = 'row') => {
+      const m = activeMenu();
+      if (!m) return null;
+      const i = m.rows.findIndex((r) => r.id === id), L = m.layout().rows.find((r) => r.index === i);
+      if (!L) return null;
+      const fx = part === 'left' ? (L.left[0] + L.left[1]) / 2 : part === 'right' ? (L.right[0] + L.right[1]) / 2 : part.startsWith('slot') ? (L.slots[Number(part[4])][0] + L.slots[Number(part[4])][1]) / 2 : m.labelX + 24;
+      const r = canvas.getBoundingClientRect(), f = screen ? screenFrame(screen) : FRAME, v = viewport(canvas.width, canvas.height, f);
+      return { x: r.left + ((fx - f.left) * v.scale + v.ox) * r.width / canvas.width, y: r.top + (((L.y0 + L.y1) / 2 - f.top) * v.scale + v.oy) * r.height / canvas.height };
+    },
   };
 
-  settingsToForm();
-  readOptions();
-  showStorageNote();
-  showAudioState();
-  showProgress();
-  showSuspended();
+  applySettings();
   resize();
-  // The game opens on the main menu (M6B, owner direction); a review start shows its note and Start.
-  if (review) showPanel('Arashi Redux', `Review start: level ${review.level}${review.seed !== null ? ', seed ' + review.seed : ''}. Goes straight into the game; scores and progress are not recorded.`, 'Start');
-  else { mode = 'run'; showOverlay(false); toMainMenu(); draw(); }
+  // The game opens on the main menu (M6B, owner direction); a review start shows its notice.
+  if (review) reviewNotice('REVIEW START', `Level ${review.level}${review.seed !== null ? ', seed ' + review.seed : ''}. Goes straight into the game; scores and progress are not recorded.`, 'START');
+  else {
+    toMainMenu();
+    // Storage problems are said once on the main menu, in full under Settings.
+    const short = storageNotes.unavailable ? 'This browser is not keeping data for this page - settings, scores and saved games last only until it closes. See Settings.'
+      : storageNotes.unreadable ? 'Stored data could not be read, so defaults are used. See Settings.' : storageNotes.settings ? 'Settings could not be stored. See Settings.' : '';
+    if (short) { mainMenu.message = short; pendingNote = ''; }
+    menuLive.textContent = (short ? short + ' ' : '') + 'Main menu. ' + mainMenu.describe();
+    draw();
+  }
   describe();
   win.requestAnimationFrame(frame);
 }

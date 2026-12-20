@@ -2,8 +2,9 @@
 // Playwright install, which is not a project dependency. Complements tests/browser-smoke.mjs with:
 //   - the environment the page gets from file:// and from http://127.0.0.1 (secure context, Web Locks,
 //     storage, inert, Web Audio, pointer lock);
-//   - the layout at desktop, tablet and phone-sized windows (how much the options window scrolls,
-//     whether anything is wider than the window, the playfield size);
+//   - the layout at desktop, tablet and phone-sized windows (the playfield with its vector menus in view,
+//     nothing wider than the window, the playfield size; M6B: there is no HTML options window);
+//   - the keyboard: every vector settings menu reached and left with the keys alone;
 //   - suspended-run compatibility: a run suspended by the accepted M4B build (git 5befa58) is resumed by
 //     this build, to the same state;
 //   - optionally, the hosted preview (read only: it is loaded and compared, never changed).
@@ -82,43 +83,73 @@ for (const [where, url] of [['file://', fileBase + 'index.html'], ['http://127.0
 }
 
 // ---- 2. layout ----
+// M6B (owner direction 2026-12-20): the main menu, the settings and the pause menu are vector menus on the
+// playfield, so the playfield in view is the whole layout check; nothing else may be wider than the window.
 const SIZES = [[1920, 1080, 'desktop'], [1440, 900, 'laptop'], [1366, 768, 'small laptop'], [1280, 800, 'small laptop'], [1024, 768, 'tablet landscape'],
   [768, 1024, 'tablet portrait'], [390, 844, 'phone portrait'], [844, 390, 'phone landscape'], [360, 640, 'small phone']];
+const playfield = (page) => page.evaluate(() => { const r = document.getElementById('screen').getBoundingClientRect(), f = document.querySelector('footer').getBoundingClientRect();
+  return { w: Math.round(r.width), h: Math.round(r.height), inView: r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1, hScroll: document.documentElement.scrollWidth - innerWidth, footer: f.bottom <= innerHeight + 1 }; });
 for (const [w, h, kind] of SIZES) {
   const { ctx, page } = await open(http + 'index.html', { width: w, height: h });
-  // M6B: the page opens on the main menu; the options window is its Settings.
-  const menuFits = await page.evaluate(() => { const r = document.getElementById('screen').getBoundingClientRect(); return window.__arashi.mode === 'MainMenu' && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1; });
+  const menu = await playfield(page), onMenu = await page.evaluate(() => window.__arashi.mode === 'MainMenu');
   await page.evaluate(() => window.__arashi.openSettings());
-  const m = await page.evaluate(() => {
-    const p = document.getElementById('panel'), pr = document.getElementById('primary').getBoundingClientRect();
-    const wide = [...p.querySelectorAll('select, button, input, label, table, li')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).length;
-    return { scroll: p.scrollHeight - p.clientHeight, hScroll: document.documentElement.scrollWidth - innerWidth, wide, startShown: pr.top >= 0 && pr.bottom <= innerHeight };
-  });
-  await page.evaluate(() => document.getElementById('primary').click());
+  await page.waitForTimeout(100);
+  const settingsUp = await page.evaluate(() => window.__arashi.menus.active && window.__arashi.menus.active.name === 'settings');
+  if (outDir) await page.screenshot({ path: `${outDir}/${engine}-settings-${w}x${h}.png` });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');                              // START GAME
+  await page.waitForFunction(() => window.__arashi.mode === 'LevelSelect');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => !!window.__arashi.game, null, { timeout: 20000 });
   await page.waitForTimeout(300);
-  const c = await page.evaluate(() => { const r = document.getElementById('screen').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inView: r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
+  const c = await playfield(page);
   if (outDir) await page.screenshot({ path: `${outDir}/${engine}-play-${w}x${h}.png` });
-  await page.evaluate(() => window.__arashi.openSettings());
-  if (outDir) await page.screenshot({ path: `${outDir}/${engine}-panel-${w}x${h}.png` });
-  record('layout', `${w}×${h} (${kind}): main menu in view; options window: nothing wider than the window, its main button visible, playfield in view`, menuFits && m.hScroll <= 0 && m.wide === 0 && m.startShown && c.inView,
-    `options window scrolls ${m.scroll} px; playfield ${c.w}×${c.h}`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  const paused = await page.evaluate(() => window.__arashi.menu.open);
+  if (outDir) await page.screenshot({ path: `${outDir}/${engine}-pause-${w}x${h}.png` });
+  record('layout', `${w}×${h} (${kind}): main menu, settings, play and pause menu on the playfield, in view; nothing wider than the window`,
+    onMenu && settingsUp && paused && menu.inView && c.inView && menu.hScroll <= 0 && c.hScroll <= 0, `playfield ${c.w}×${c.h}; footer ${c.footer ? 'in view' : 'below the fold'}`);
   await ctx.close();
 }
 
-// ---- 3. keyboard: the options window keeps focus ----
+// ---- 3. keyboard: every vector menu by keys alone; the page's own controls ----
 {
   const { ctx, page } = await open(http + 'index.html', { width: 1440, height: 900 });
-  const out = [];
-  await page.evaluate(() => window.__arashi.openSettings());
-  await page.focus('#primary');
-  for (let i = 0; i < 151; i++) {
-    await page.keyboard.press(i === 0 ? 'Shift+' + TAB : TAB);
-    out.push(await page.evaluate(() => { const e = document.activeElement; return document.getElementById('panel').contains(e) ? null : (e && (e.id || e.tagName)) || 'none'; }));
+  const active = () => page.evaluate(() => { const m = window.__arashi.menus.active; return m && { name: m.name, row: m.row }; });
+  const goTo = async (id) => { for (let i = 0; i < 20; i++) { const a = await active(); if (a && a.row === id) return true; await page.keyboard.press('ArrowDown'); } return false; };
+  const visited = [];
+  let okAll = await goTo('settings');
+  await page.keyboard.press('Enter');
+  for (const [cat, subs] of [['display', []], ['controls', ['keys', 'mouse', 'gamepad']], ['audio', []], ['game', ['suspended', 'stats']], ['accessibility', []]]) {
+    okAll = (await goTo(cat)) && okAll;
+    await page.keyboard.press('Enter');
+    okAll = ((await active()).name === cat) && okAll; visited.push(cat);
+    for (const sub of subs) {
+      okAll = (await goTo(sub)) && okAll;
+      await page.keyboard.press('Enter');
+      okAll = ((await active()).name === sub) && okAll; visited.push(sub);
+      await page.keyboard.press('Escape');
+    }
+    await page.keyboard.press('Escape');
+    okAll = ((await active()).name === 'settings') && okAll;
   }
-  const escaped = [...new Set(out.filter(Boolean))];
-  record('keyboard', `Shift+${TAB} from Start, then ${TAB} ×150: focus never reaches the playfield behind the options window`, !escaped.includes('screen'), escaped.length ? 'outside: ' + escaped.join(', ') : 'never left the window');
-  const focusRing = await page.evaluate(() => { const b = document.getElementById('primary'); b.focus(); return getComputedStyle(b).outlineStyle; });
-  record('keyboard', 'visible focus outline on buttons', null, 'outline: ' + focusRing + ' (focus-visible style 2px #8bd5ff in the page CSS)');
+  await page.keyboard.press('Escape');
+  okAll = ((await active()).name === 'main') && okAll;
+  record('keyboard', 'arrows, Enter and Escape reach and leave every settings menu and sub-page, back to the main menu', okAll, visited.join(', '));
+  // Tab reaches only the playfield and the footer's Credits button: no hidden form controls are left.
+  const tabbed = [];
+  await page.focus('#screen');
+  for (let i = 0; i < 6; i++) { await page.keyboard.press(TAB); tabbed.push(await page.evaluate(() => (document.activeElement && (document.activeElement.id || document.activeElement.tagName)) || 'none')); }
+  const extra = [...new Set(tabbed)].filter((x) => !['screen', 'credits-open', 'BODY', 'none'].includes(x));
+  record('keyboard', `${TAB} moves only between the playfield and Credits and licences`, extra.length === 0, [...new Set(tabbed)].join(', '));
+  await page.click('#credits-open');
+  const creditsOpen = await page.evaluate(() => document.getElementById('credits').open && document.getElementById('credits').textContent.includes('Juri Munkki'));
+  await page.keyboard.press('Escape');
+  const creditsClosed = await page.evaluate(() => !document.getElementById('credits').open);
+  record('keyboard', 'Credits and licences opens from the footer with the notices and closes with Escape', creditsOpen && creditsClosed);
+  const focusRing = await page.evaluate(() => { const b = document.getElementById('screen'); b.focus(); return getComputedStyle(b).outlineStyle; });
+  record('keyboard', 'focus outline on the playfield', null, 'outline: ' + focusRing + ' (focus-visible style 2px #8bd5ff in the page CSS)');
   await ctx.close();
 }
 
@@ -148,7 +179,7 @@ for (const [w, h, kind] of SIZES) {
   await p2.evaluate((t) => localStorage.setItem('arashi-redux.suspend.v1.arcade', t), stored);
   await p2.reload();
   await p2.waitForFunction(() => !!window.__arashi);
-  const listed = await p2.evaluate(() => ({ text: document.getElementById('suspend-list').textContent, can: !document.getElementById('resume-arcade').disabled && window.__arashi.mainMenu.rows.includes('resume') }));
+  const listed = await p2.evaluate(() => ({ can: window.__arashi.mainMenu.rows.includes('resume') }));
   // M6B: from the main menu's Resume suspended run row (Start game, Mode, Resume…).
   await p2.keyboard.press('ArrowDown'); await p2.keyboard.press('ArrowDown');
   await p2.keyboard.press('Enter');

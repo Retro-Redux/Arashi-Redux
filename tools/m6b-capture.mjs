@@ -9,8 +9,11 @@
 //                    arrival, main menu, demo, level select, game over) and a contact sheet
 //   motion <dir>     MP4: each appearance (20 s around the level-1 fly-through), a 2x2 comparison, and
 //                    a live-switching reel (R every 2.5 s)
-//   settings <dir>   page screenshots of the options window (start dialog, and All settings from a pause)
-//                    and of the in-game vector pause menu in Classic and in each appearance
+//   settings <dir>   the vector menus (owner direction 2026-12-20: no HTML options window): the main menu
+//                    (REDUX beginning during the ARASHI sweep, and every row), Settings and each of its
+//                    menus and sub-pages (a key change waiting for its key, a confirmation), the review
+//                    notice, the pause menu over Classic gameplay and in each appearance, and the short
+//                    pause of the level select; written to <dir>/menus/
 // Usage: NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs <mode> <dir>
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -66,7 +69,7 @@ async function reviewGame(level = 1) {
   await page.goto(`${page0}?level=${level}&seed=${SEED}`);
   await page.evaluate(() => localStorage.clear());
   await page.goto(`${page0}?level=${level}&seed=${SEED}`);
-  await page.click('#primary');
+  await page.keyboard.press('Enter');                             // START on the review notice
   await page.waitForFunction(() => window.__arashi.game);
   await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
   await install();
@@ -120,11 +123,9 @@ async function shellMoments(dir) {
   await page.waitForFunction(() => window.__arashi.game && window.__arashi.game.phase === 'play', null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   await page.keyboard.press('Escape');
-  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');   // Resume -> All settings -> End -> Restart -> Suspend run
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');   // Resume -> End game -> Restart -> Suspend run
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => !window.__arashi.suspendBusy && window.__arashi.screen === null && !!localStorage.getItem('arashi-redux.suspend.v1.arcade'), null, { timeout: 30000 });
-  await page.evaluate(() => document.getElementById('primary').click());   // Main menu
-  await page.waitForFunction(() => window.__arashi.mode === 'MainMenu' && window.__arashi.mainMenu.rows.includes('resume'));
+  await page.waitForFunction(() => !window.__arashi.suspendBusy && window.__arashi.mode === 'MainMenu' && !!localStorage.getItem('arashi-redux.suspend.v1.arcade') && window.__arashi.mainMenu.rows.includes('resume'), null, { timeout: 30000 });
   await install();
   await page.waitForFunction(() => window.__arashi.screen.swept && window.__arashi.brand.lines.length > 40, null, { timeout: 30000 });
   await page.waitForTimeout(1000);
@@ -154,17 +155,17 @@ async function shellMoments(dir) {
   await page.waitForTimeout(900);
   await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
   moments.push('level-select');
-  for (const [look] of LOOKS) savePng(`${dir}/level-select-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, true), look));
-  await page.click('#primary');
+  for (const [look] of LOOKS) savePng(`${dir}/level-select-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, false), look));
+  await page.keyboard.press('Enter');                             // RESUME on the short pause menu
   await page.keyboard.press('Space');
   await page.waitForFunction(() => window.__arashi.game);
   await page.evaluate(() => { window.__arashi.game.hero.score = 52000; window.__arashi.pause('Evidence capture.', 'user'); });
-  await page.evaluate(() => document.getElementById('end-game').click());     // End game (the pause menu's row does the same)
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');   // the pause menu's END GAME
   await page.waitForFunction(() => window.__arashi.screen.constructor.name === 'GameOver' && window.__arashi.screen.stage === 'initials', null, { timeout: 40000 });
   await page.waitForTimeout(600);
   await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
   moments.push('game-over');
-  for (const [look] of LOOKS) savePng(`${dir}/game-over-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, true), look));
+  for (const [look] of LOOKS) savePng(`${dir}/game-over-${look}.png`, await page.evaluate((l) => window.__cap.draw(l, false), look));
   return moments;
 }
 
@@ -231,40 +232,83 @@ async function motion(dir) {
   console.log('recorded steps', from, 'to', to, '(fly-through at', flyAt + ')');
 }
 
+// The vector menus, as the player sees them (the playfield only). Every step is a key press; the menu up is
+// checked before each picture.
 async function settingsShots(dir) {
+  const d = `${dir}/menus`;
+  mkdirSync(d, { recursive: true });
+  const shot = async (name, menuName = null) => {
+    if (menuName) await page.waitForFunction((n) => { const m = window.__arashi.menus.active; return m && m.name === n; }, menuName, { timeout: 10000 });
+    await page.waitForTimeout(120);
+    await page.locator('#screen').screenshot({ path: `${d}/${name}.png` });
+  };
+  const active = () => page.evaluate(() => { const m = window.__arashi.menus.active; return m && { name: m.name, row: m.row }; });
+  const goTo = async (id) => { for (let i = 0; i < 24; i++) { const a = await active(); if (a && a.row === id) return; await page.keyboard.press('ArrowDown'); } throw Error('no row ' + id); };
+  const open = async (id, name, file = name) => { await goTo(id); await page.keyboard.press('Enter'); await shot(file, name); };
   await page.goto(page0);
   await page.evaluate(() => localStorage.clear());
   await page.goto(page0);
-  await page.waitForFunction(() => window.__arashi.mode === 'MainMenu' && window.__arashi.screen.swept && window.__arashi.brand.lines.length > 40, null, { timeout: 30000 });
+  // REDUX begins half a second after ARASHI first appears, while ARASHI is still sweeping in.
+  await page.waitForFunction(() => { const m = window.__arashi.mainMenu; return m && m.redux && m.sinceLogo >= 14; }, null, { timeout: 10000, polling: 10 });
+  await page.locator('#screen').screenshot({ path: `${d}/main-menu-redux-begins.png` });
+  console.log('REDUX begins:', JSON.stringify(await page.evaluate(() => ({ sinceLogo: window.__arashi.mainMenu.sinceLogo, swept: window.__arashi.screen.swept }))));
+  await page.waitForFunction(() => window.__arashi.screen.swept && window.__arashi.brand.lines.length > 40, null, { timeout: 30000 });
   await page.waitForTimeout(1000);
-  await page.screenshot({ path: `${dir}/main-menu.png` });
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');   // SETTINGS
-  await page.waitForTimeout(400);
-  await page.evaluate(() => document.getElementById('display-options').scrollIntoView({ block: 'center' }));
-  await page.screenshot({ path: `${dir}/settings-main-menu.png` });
-  await page.locator('#display-options').screenshot({ path: `${dir}/settings-display-section.png` });
+  await shot('main-menu');
+  // A suspended run, so the main menu has every row and Settings > Game > Suspended runs lists one.
+  await page.keyboard.press('Enter');                             // START GAME
+  await page.waitForFunction(() => window.__arashi.mode === 'LevelSelect');
+  await page.keyboard.press('Escape');
+  await shot('pause-level-select', 'pause-short');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__arashi.game && window.__arashi.game.phase === 'play', null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');   // Resume -> End game -> Restart -> Suspend run
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__arashi.mode === 'MainMenu' && window.__arashi.mainMenu.rows.includes('resume'), null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__arashi.screen.swept, null, { timeout: 30000 });
+  await page.waitForTimeout(800);
+  await shot('main-menu-all-rows', 'main');
+  await open('settings', 'settings');
+  await open('display', 'display');
+  await page.keyboard.press('Escape');
+  await open('controls', 'controls');
+  await open('keys', 'keys');
+  await goTo('key-fire'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await shot('keys-waiting-for-a-key', 'keys');
+  await page.keyboard.press('Escape');                            // cancels the change
+  await page.keyboard.press('Escape');
+  await open('mouse', 'mouse');
+  await page.keyboard.press('Escape');
+  await open('gamepad', 'gamepad');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await open('audio', 'audio');
+  await page.keyboard.press('Escape');
+  await open('game', 'game');
+  await open('suspended', 'suspended', 'suspended-runs');
+  await page.keyboard.press('Escape');
+  await open('stats', 'stats', 'statistics');
+  await page.keyboard.press('Escape');
+  await open('resetProgress', 'confirm', 'confirm-reset-progress');
+  await page.keyboard.press('Escape');                            // Cancel
+  await shot('game-after-cancel', 'game');
+  await page.keyboard.press('Escape');
+  await open('accessibility', 'accessibility');
+  // The pause menu over Classic gameplay, then in each appearance (Right on the Look row), and Classic
+  // gameplay again under Rails lettering: the menus keep the chosen appearance, the field stays Classic.
   await page.goto(`${page0}?level=8&seed=108`);
-  await page.click('#primary');
+  await shot('review-notice', 'review');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__arashi.game && window.__arashi.game.phase === 'play', null, { timeout: 30000 });
   await page.waitForTimeout(2500);
-  // The in-game pause menu (Escape), in Classic and the three appearances (Right on the Look row).
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: `${dir}/pause-menu-classic.png` });
+  await shot('pause-menu-classic', 'pause');
   await page.keyboard.press('ArrowDown');
-  for (const name of ['spectral', 'glass', 'rails']) {
-    await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(150);
-    await page.screenshot({ path: `${dir}/pause-menu-${name}.png` });
-  }
-  // All settings: the options window over the paused game.
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('Enter');
-  await page.selectOption('#appearance', 'B');
-  await page.selectOption('#redux-background', 'stars');
-  await page.waitForTimeout(300);
-  await page.evaluate(() => document.getElementById('display-options').scrollIntoView({ block: 'center' }));
-  await page.screenshot({ path: `${dir}/settings-from-pause.png` });
+  for (const name of ['spectral', 'glass', 'rails']) { await page.keyboard.press('ArrowRight'); await shot(`pause-menu-${name}`, 'pause'); }
+  await page.keyboard.press('ArrowRight');
+  await shot('pause-menu-classic-gameplay-rails-lettering', 'pause');
 }
 
 if (mode === 'stills') {

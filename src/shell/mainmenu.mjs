@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The main menu (M6B, owner direction 2026-12-19): the game opens here instead of the original's
 // start-up options dialog and title loop. The original ARASHI logo sweeps in (logo.mjs, as on the
-// title), stays, and the Redux mark follows about half a second after the sweep has finished (owner:
-// a little sooner than the first second), so the name
-// has landed first. The menu rows are drawn below it by the page (shell/pausemenu.mjs layout).
+// title) and stays. The Redux mark starts to appear half a second after ARASHI first appears (owner
+// direction 2026-12-20: not after the sweep has finished; the two animations overlap). The menu rows
+// are drawn below it by the page (shell/pausemenu.mjs layout); the settings menus and High Scores
+// replace the logo while they are up (views 'settings' and 'scores').
 // After 10 seconds without a choice a recorded demo plays (the original's four demos, chosen as the
 // title loop chooses them); any click, key or button ends it and the menu returns. A finished demo
 // returns to the menu too.
@@ -16,10 +17,11 @@ import { FRAME } from '../core/grid.mjs';
 import { DisplayList, Fractals } from './vector.mjs';
 import { LogoSweep, HORIZONTAL } from './logo.mjs';
 import { titlePalette } from './title.mjs';
+import { brandSegments } from './brand.mjs';
 import { parseCall } from '../audio/sounds.mjs';
 
 export const MENU_IDLE_STEPS = 200;              // 10 s at the title's 20.05 steps a second
-export const REDUX_DELAY_STEPS = 10;             // about 0.5 s after the logo has finished
+export const REDUX_DELAY_STEPS = 10;             // 0.5 s (20.05 steps a second) after ARASHI first appears
 export const LOGO_LIFT = 90;                     // the logo and mark sit higher, the rows below them
 const LOGO_SOLID = 2;                            // LogoSweep segment state
 
@@ -38,12 +40,16 @@ export class MainMenu {
     this.final = this.logo.segs.map((s) => [s.x, s.y - LOGO_LIFT, s.x + s.sx, s.y + s.sy - LOGO_LIFT]);
     // What the title mark (brand.mjs TitleBrand) measures: the lifted logo, every segment lit.
     this.brandLogo = { direction: HORIZONTAL, segs: this.logo.segs.map((s) => ({ x: s.x, y: s.y - LOGO_LIFT, sx: s.sx, sy: s.sy, state: LOGO_SOLID })) };
+    // The mark (TitleBrand 'outline') reveals itself left to right across the whole logo's width, and REDUX
+    // sits at the logo's right, so its first stroke shows `markLead` steps after the mark starts. The
+    // mark is started that much earlier, so REDUX is visible exactly REDUX_DELAY_STEPS after ARASHI.
+    this.markLead = markLead(this.brandLogo.segs);
     this.swept = false;
-    this.sinceLogo = 0;
+    this.sinceLogo = -1;                         // steps since the logo was first drawn (-1: not yet)
     this.idle = 0;
     this.demo = null;
     this.demoId = null;
-    this.view = 'menu';                          // or 'scores' (High Scores: no logo, no demo countdown)
+    this.view = 'menu';                          // or 'scores' (High Scores) or 'settings' (the settings menus): no logo, no demo countdown
     this.events = [];
     this.sounds = [];
     this.stepCount = 0;
@@ -55,11 +61,12 @@ export class MainMenu {
   stepTicks() { return 3; }
   staticScene() { return this.demo ? this.demo.staticScene() : { lines: [], texts: [], numbers: [] }; }
   // For TitleBrand.step(): the logo once the mark is due, else nothing (no mark).
-  get brandSource() { return !this.demo && this.view === 'menu' && this.swept && this.sinceLogo >= REDUX_DELAY_STEPS ? { logo: this.brandLogo } : null; }
-  // High Scores and back. Back on the menu, the logo is at once, the mark a second later, the idle count
-  // from zero.
+  get brandSource() { return !this.demo && this.view === 'menu' && this.sinceLogo >= REDUX_DELAY_STEPS - this.markLead ? { logo: this.brandLogo } : null; }
+  // High Scores or the settings, and back. Back on the menu, the logo is there at once, the mark half a
+  // second later, the idle count from zero.
   showScores() { this.view = 'scores'; this.idle = 0; this.dlist.clear(); }
-  showMenu() { this.view = 'menu'; this.idle = 0; this.sinceLogo = 0; }
+  showSettings() { this.view = 'settings'; this.idle = 0; this.dlist.clear(); }
+  showMenu() { this.view = 'menu'; this.idle = 0; this.sinceLogo = this.swept ? 0 : this.sinceLogo; }
 
   // Any player input on the menu: the idle count starts again.
   wake() { this.idle = 0; }
@@ -78,19 +85,20 @@ export class MainMenu {
       return null;
     }
     this.dlist.clear();
-    if (this.view === 'scores') { this.idle = 0; return null; }   // reading the tables is not idling
+    if (this.view !== 'menu') { this.idle = 0; return null; }   // reading the tables or the settings is not idling
     if (!this.swept) {
       if (this.stepCount === 1) this.hitBlast();
       const from = this.dlist.lines.length;
-      if (!this.logo.step(this.dlist)) this.swept = true;
+      if (!this.logo.step(this.dlist)) { this.swept = true; this.justSwept = this.stepCount; }
       const l = this.dlist.lines;
       for (let i = from; i < l.length; i += 5) { l[i + 1] -= LOGO_LIFT; l[i + 3] -= LOGO_LIFT; }
       for (let i = 0; i < this.dlist.pixels.length; i += 3) this.dlist.pixels[i + 1] -= LOGO_LIFT;
+      if (this.sinceLogo >= 0 || l.length > from) this.sinceLogo++;   // counts from the first step that draws the logo
     }
     if (this.swept) {
       this.dlist.color = 0;
       for (const [x1, y1, x2, y2] of this.final) this.dlist.line(x1, y1, x2, y2);
-      this.sinceLogo++;
+      if (this.sinceLogo >= 0 && this.justSwept !== this.stepCount) this.sinceLogo++;
       if (!counting) this.idle = 0;
       else if (++this.idle >= MENU_IDLE_STEPS) this.startDemo();
     }
@@ -105,14 +113,27 @@ export class MainMenu {
     this.hitBlast();
   }
 
-  // Back to the menu: the logo at once, the mark a second later, the idle count from zero.
+  // Back to the menu: the logo at once, the mark half a second later, the idle count from zero.
   stopDemo() {
     this.demo = null;
     this.idle = 0;
-    this.sinceLogo = 0;
+    this.sinceLogo = this.swept ? 0 : this.sinceLogo;
     this.dlist.clear();
   }
 
   sound(id, ...calls) { this.events.push(id); for (const c of calls) this.sounds.push(parseCall(id, c)); }
   hitBlast() { this.sound('Blast', 'A999', 'B999!'); }
+}
+
+// Steps from the start of TitleBrand's reveal to its first visible stroke (brand.mjs: a stroke shows once
+// the mark's age passes its delay, round((x - left) / width * 10) across the logo).
+const MARK_REVEAL_STEPS = 10;
+function markLead(segs) {
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (const s of segs) {
+    left = Math.min(left, s.x, s.x + s.sx); right = Math.max(right, s.x, s.x + s.sx);
+    top = Math.min(top, s.y, s.y + s.sy); bottom = Math.max(bottom, s.y, s.y + s.sy);
+  }
+  const box = { left, right, top, bottom, width: right - left, height: bottom - top };
+  return Math.min(...brandSegments('outline', box).map((s) => Math.round(((s.x - box.left) / Math.max(1, box.width)) * MARK_REVEAL_STEPS)));
 }

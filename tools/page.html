@@ -10,269 +10,45 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:#000;color:var(--ink);font:15px/1.45 ui-monospace,Menlo,Consolas,monospace}
 body{display:flex;flex-direction:column;align-items:center}
-#stage{position:relative;width:min(100vw,calc((100vh - 4.5rem) * 4 / 3));aspect-ratio:4/3;max-height:calc(100vh - 4.5rem)}
+#stage{position:relative;width:min(100vw,calc((100vh - 2.5rem) * 4 / 3));aspect-ratio:4/3;max-height:calc(100vh - 2.5rem)}
 canvas{display:block;width:100%;height:100%;background:#000;outline:none;touch-action:none;cursor:crosshair}
-#overlay{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);padding:1rem;overflow:auto}
-#overlay[hidden]{display:none}
-/* The options window uses the whole browser window, its sections in as many columns as fit (each at least 22rem), so it needs no scrolling where the screen allows. */
-#panel{width:100%;background:var(--panel);border:1px solid var(--edge);padding:1.1rem 1.4rem;max-height:100%;overflow:auto;box-sizing:border-box}
-#panel-columns{columns:18rem auto;column-gap:1.25rem}
-#panel .row{margin:.3rem 0;gap:.4rem .9rem}
-#panel fieldset{margin:0 0 .5rem;padding:.25rem .65rem .4rem}
-#panel p{margin:.35rem 0}
-#panel button,#panel select{padding:.3rem .55rem}
-#how-to-play{margin:0 0 .6rem}
-#panel-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 1.25rem}
-#panel-head h1{margin:0}
-#panel-head p{flex:1 1 24rem;margin:.2rem 0}
-@media (min-width:60rem){#overlay{padding:.5rem}#panel{padding:.8rem 1.2rem}}
-#panel label:has(>input[type=checkbox]){flex-wrap:nowrap;align-items:flex-start}
-#panel label>input[type=checkbox]{margin-top:.2rem}
-#panel table.keys{width:100%}
-#panel table.keys button{min-width:4.5rem;width:100%;padding:.25rem .4rem}
-#panel table.keys th,#panel table.keys td{padding:.1rem .3rem}
-#panel table.keys caption{text-align:left}
-#panel-columns fieldset{box-decoration-break:clone;-webkit-box-decoration-break:clone}
-#panel-columns .row,#panel-columns table,#panel-columns label,#panel-columns li,#panel-columns p,#panel-columns details,#panel-columns h2{break-inside:avoid}
-#panel-columns legend,#panel-columns h2{break-after:avoid}
-#panel-columns>:first-child{margin-top:0}
-h1{font-size:1.25rem;letter-spacing:.12em;text-transform:uppercase;margin:0 0 .5rem;color:var(--accent);font-weight:600}
-p{margin:.5rem 0;color:var(--dim)}
-.hint{font-size:.8rem}
-dl{display:grid;grid-template-columns:auto 1fr;gap:.15rem 1rem;margin:.75rem 0;font-size:.9rem}
-dt{color:var(--ink)}dd{margin:0;color:var(--dim)}
-.row{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin:.75rem 0}
-label{display:flex;gap:.4rem;align-items:center;font-size:.9rem;color:var(--dim)}
-button,select{font:inherit;color:var(--ink);background:#1a2130;border:1px solid #47516a;padding:.4rem .7rem}
-button:disabled{opacity:.5}
-[hidden]{display:none !important}
-fieldset{border:1px solid var(--edge);padding:.4rem .75rem .6rem;margin:.75rem 0;min-width:0}
-select{max-width:100%}
-label{flex-wrap:wrap;max-width:100%}
-legend{color:var(--ink);font-weight:600;padding:0 .3rem}
-table.keys{border-collapse:collapse;font-size:.85rem;margin:.4rem 0}
-table.keys th,table.keys td{padding:.15rem .5rem;text-align:left;color:var(--dim)}
-table.keys button{min-width:7rem}
-@media (max-width:30rem){#overlay{position:fixed;padding:.5rem}#panel{padding:1rem .8rem}table.keys{width:100%;table-layout:fixed}table.keys th{width:40%;overflow-wrap:anywhere}table.keys button{min-width:0;width:100%;padding:.4rem .3rem}}
+canvas:focus-visible{outline:2px solid #8bd5ff;outline-offset:-2px}
+footer{width:min(100vw,60rem);padding:.4rem .75rem;font-size:.8rem;color:var(--dim);display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap;align-items:baseline}
+footer button{font:inherit;font-size:.8rem;color:#8bd5ff;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+footer button:focus-visible{outline:2px solid #8bd5ff;outline-offset:2px}
 #info{color:var(--accent)}
-h2{font-size:.9rem;margin:.6rem 0 .2rem;color:var(--ink);font-weight:600}
-ul.slots{list-style:none;margin:.2rem 0;padding:0}
-ul.slots li{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.3rem 0;font-size:.85rem;color:var(--dim)}
-fieldset:disabled{opacity:.6}
-input[type=range]{width:7rem;accent-color:var(--accent)}
-#audio-state{font-size:.8rem;color:var(--dim)}
-#status{color:var(--accent);min-height:1.2em}
-#storage-note{color:var(--accent)}
-#primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600;padding:.5rem 1.4rem;letter-spacing:.06em}
-button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid #8bd5ff;outline-offset:2px}
-details{margin-top:.75rem;font-size:.85rem;color:var(--dim)}
-summary{cursor:pointer;color:var(--ink)}
-pre{white-space:pre-wrap;font-size:.75rem;max-height:14rem;overflow:auto;border:1px solid var(--edge);padding:.5rem}
-footer{width:min(100vw,60rem);padding:.4rem .75rem;font-size:.8rem;color:var(--dim);display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap}
 a{color:#8bd5ff}
-#renderer-toast{position:absolute;top:.5rem;right:.6rem;z-index:1;pointer-events:none;font-size:.8rem;padding:.1rem .5rem;color:var(--ink);background:rgba(0,0,0,.6);border:1px solid var(--edge)}
-#display-preview{display:block;width:100%;max-width:12rem;aspect-ratio:4/3;height:auto;margin:.2rem 0;background:#000;border:1px solid var(--edge);cursor:default}
-#renderer-state{color:var(--ink)}
+/* Credits and licences: the notices the licences ask for, in a plain window (not settings). */
+#credits{max-width:min(48rem,94vw);max-height:90vh;background:var(--panel);color:var(--ink);border:1px solid var(--edge);padding:1rem 1.3rem}
+#credits::backdrop{background:rgba(0,0,0,.75)}
+#credits h1{font-size:1.1rem;letter-spacing:.12em;text-transform:uppercase;margin:0 0 .5rem;color:var(--accent);font-weight:600}
+#credits p{margin:.5rem 0;color:var(--dim);font-size:.9rem}
+#credits details{margin-top:.6rem;font-size:.85rem;color:var(--dim)}
+#credits summary{cursor:pointer;color:var(--ink)}
+#credits pre{white-space:pre-wrap;font-size:.75rem;max-height:14rem;overflow:auto;border:1px solid var(--edge);padding:.5rem}
+#credits button{font:inherit;color:#111;background:var(--accent);border:1px solid var(--accent);padding:.35rem 1.1rem;font-weight:600}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 </style>
 </head>
 <body>
 <div id="stage">
-  <canvas id="screen" width="640" height="480" tabindex="0" aria-label="Arashi playfield"></canvas>
-  <div id="renderer-toast" role="status" aria-live="polite" hidden></div>
+  <canvas id="screen" width="640" height="480" tabindex="0" aria-label="Arashi Redux: the game and its menus. Arrow keys, mouse or gamepad move through the menus; Enter, a click or A chooses; Escape goes back."></canvas>
+  <p id="renderer-toast" class="sr-only" role="status" aria-live="polite"></p>
   <p id="menu-live" class="sr-only" role="status" aria-live="polite"></p>
-  <div id="overlay">
-    <div id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-heading" aria-describedby="panel-text">
-      <div id="panel-head"><h1 id="panel-heading">Arashi Redux</h1>
-      <p id="panel-text"></p></div>
-      <div class="row"><button id="primary" type="button">Start</button>
-        <button id="save-game" type="button" hidden>Save game</button>
-        <button id="suspend-run" type="button" hidden aria-describedby="suspend-reason">Suspend run</button>
-        <button id="restart-game" type="button" hidden>Restart</button>
-        <button id="end-game" type="button" hidden>End game</button></div>
-      <p id="suspend-reason" class="hint"></p>
-      <div class="row" id="confirm-row" role="group" aria-labelledby="confirm-text" hidden>
-        <span id="confirm-text"></span>
-        <button id="confirm-yes" type="button">Yes, reset</button>
-        <button id="confirm-no" type="button">Cancel</button>
-      </div>
-      <p id="status" role="status"></p>
-      <p id="storage-note" class="hint" role="status" hidden></p>
-      <div id="panel-columns">
-      <details id="how-to-play"><summary>How to play: moving, firing, menus, high score, volume, display</summary>
-      <dl>
-        <dt>Move</dt><dd>Mouse (captured on Start; or hold the left button and drag), wheel, keys or gamepad (stick or D-pad). By default right moves the ship right along the bottom of the field, where it starts; the original rotary setting ("right" turns clockwise) is under Controls.</dd>
-        <dt>Fire, superzapper, pause</dt><dd>See Controls below (defaults: Space / left button, E / right button, P / middle button). Escape always pauses. Holding fire repeats, as in the original.</dd>
-        <dt>Classic / Redux</dt><dd>R (Toggle Classic / Redux under Controls) switches the picture at once, in play, between levels or on the title: the game itself is not affected.</dd>
-        <dt>Title / level select</dt><dd>Click, any key or A: on. Q, Return or B: back. Level select scrolls with the mouse, wheel, left / right keys or D-pad.</dd>
-        <dt>High score</dt><dd>Type up to five letters, or turn the letter ring (mouse, wheel or D-pad) and click or press A; B deletes; Return or Start finishes.</dd>
-        <dt>Volume</dt><dd>- and + (as in the original), or the sound settings below.</dd>
-        <dt>Display</dt><dd>Classic is the original renderer. Redux redraws the same game in one of three appearances: Spectral, Glass or Rails, on a backdrop of your choice. "Original look" gives the exact 1.1.1 presentation. Reduce motion stops decorative movement; Reduce flashing never hides anything, it only changes how fast colours may change. Neither is a guarantee for photosensitive players.</dd>
-      </dl>
-      <p class="hint">The original's rotary control works like an arcade spinner: "clockwise" is leftward along the bottom of the field, where the ship starts. For that, pick "right turns clockwise" and untick "right moves right" for the keys.</p>
-      </details>
-      <fieldset id="shell-options">
-        <legend>Game</legend>
-        <div class="row">
-          <label>Mode <select id="game-mode">
-            <option value="0">Arcade (original default)</option>
-            <option value="1">Practice: start on any odd level, counters shown, own score table</option>
-          </select></label>
-          <label><input id="fuse-scores" type="checkbox" checked> Show Fuseball scores</label>
-        </div>
-        <div class="row">
-          <label>Arcade progress <select id="progression">
-            <option value="saved">Remember the highest level completed (default)</option>
-            <option value="session">Original: last game only, forgotten when the page closes</option>
-          </select></label>
-          <button id="reset-progress" type="button">Reset Arcade progress…</button>
-          <button id="reset-stats" type="button">Reset statistics…</button>
-        </div>
-        <p id="progress-text" class="hint"></p>
-        <h2 id="suspend-heading">Suspended runs</h2>
-        <ul id="suspend-list" class="slots" aria-labelledby="suspend-heading"></ul>
-        <p class="hint">Suspend run (pause menu) keeps the whole game, one per mode, to continue exactly where it was, once. Save game keeps only level, score and ships.</p>
-      </fieldset>
-      <fieldset id="control-options">
-        <legend>Controls</legend>
-        <div class="row">
-          <label>Keys <select id="control-preset">
-            <option value="modern">Modern: arrows or A / D, Space fire, E zap, P pause (default)</option>
-            <option value="original">Original: Z right, Shift left, comma fire, Space zap</option>
-            <option value="custom">Custom</option>
-          </select></label>
-          <button id="restore-controls" type="button">Restore default controls</button>
-        </div>
-        <table id="key-table" class="keys">
-          <caption class="hint">Change, then press a key (Escape cancels). One action per key; Ctrl, Alt / Option and Cmd stay with the browser.</caption>
-          <thead><tr><th scope="col">Action</th><th scope="col">Key 1</th><th scope="col">Key 2</th></tr></thead>
-          <tbody></tbody>
-        </table>
-        <div class="row">
-          <label>Left button <select id="mouse-0" data-button="0"></select></label>
-          <label>Middle button <select id="mouse-1" data-button="1"></select></label>
-          <label>Right button <select id="mouse-2" data-button="2"></select></label>
-        </div>
-        <div class="row">
-          <label>Mouse <select id="mouse-mode">
-            <option value="left-clockwise">Rotary: left turns clockwise, right moves right at the bottom (default)</option>
-            <option value="right-clockwise">Rotary: right turns clockwise (original)</option>
-            <option value="up-clockwise">Rotary: up turns clockwise</option>
-            <option value="down-clockwise">Rotary: down turns clockwise</option>
-            <option value="directional">Directional: ship follows the mouse (easier)</option>
-          </select></label>
-          <label>Sensitivity <select id="sensitivity">
-            <option value="2">Very low</option><option value="3">Low</option>
-            <option value="4" selected>Medium (original default)</option><option value="7">High</option>
-          </select></label>
-        </div>
-        <div class="row">
-          <label><input id="reverse-keys" type="checkbox" checked> Keyboard / gamepad: right moves right at the bottom (default; untick for the original clockwise "right")</label>
-          <label><input id="wheel" type="checkbox" checked> Wheel moves the ship</label>
-          <label><input id="reverse-wheel" type="checkbox"> Reverse the wheel</label>
-          <label>Autofire <select id="autofire">
-            <option value="off">Off (default)</option>
-            <option value="toggle">Toggle: a fire press (key, mouse or gamepad) starts or stops firing</option>
-            <option value="always">Always: fire whenever possible</option>
-          </select></label>
-        </div>
-        <p id="controls-status" class="hint" role="status"></p>
-      </fieldset>
-      <fieldset id="pad-options">
-        <legend>Gamepad</legend>
-        <div class="row">
-          <label><input id="pad-enabled" type="checkbox" checked> Use a gamepad</label>
-          <label>Dead zone <input id="pad-dead-zone" type="range" min="0.05" max="0.9" step="0.05" value="0.3"></label>
-          <label>Fire <select id="pad-fire" data-action="fire"></select></label>
-          <label>Superzapper <select id="pad-zap" data-action="zap"></select></label>
-          <label>Pause <select id="pad-pause" data-action="pause"></select></label>
-        </div>
-        <p id="pad-status" class="hint" role="status">No gamepad found. Press a button on it to wake it.</p>
-      </fieldset>
-      <fieldset id="play-options">
-        <legend>Play and accessibility</legend>
-        <div class="row">
-          <label><input id="hud-info" type="checkbox"> Show enemies left and superzapper state below the screen</label>
-          <label><input id="auto-resume" type="checkbox"> Resume by itself one second after the window comes back (pausing by hand still needs Resume)</label>
-        </div>
-      </fieldset>
-      <fieldset id="display-options">
-        <legend>Display</legend>
-        <p id="renderer-state" class="hint" role="status"></p>
-        <div class="row">
-          <label>Redux appearance <select id="appearance">
-            <option value="A">Spectral</option>
-            <option value="B">Glass</option>
-            <option value="C">Rails</option>
-          </select></label>
-          <label>Redux background <select id="redux-background">
-            <option value="black">Black (default)</option>
-            <option value="stars">Deep-space starfield</option>
-            <option value="nebula">Nebula clouds</option>
-            <option value="aurora">Ion aurora</option>
-          </select></label>
-        </div>
-        <canvas id="display-preview" width="320" height="240" aria-label="Preview of the selected Redux appearance"></canvas>
-        <div class="row">
-          <label>Classic background <select id="background">
-            <option value="dynamic">Dynamic: level colour and rim echoes (default)</option>
-            <option value="subtle">Subtle</option>
-            <option value="black">Black (original)</option>
-          </select></label>
-          <label>Reduce motion <select id="reduce-motion">
-            <option value="auto">Auto: as the system asks (default)</option>
-            <option value="on">On: no decorative motion, trails or added flashes</option>
-          </select></label>
-          <label>Reduce flashing <select id="reduce-flashing">
-            <option value="auto">Auto: no full-screen flashes when reduced motion is on</option>
-            <option value="strict">No full-screen flashes</option>
-            <option value="on">Gentle: flashes fade in and out</option>
-            <option value="off">Off: flashes as in the original</option>
-          </select></label>
-          <label><input id="decor-fallback" type="checkbox" checked> Lighten Redux decorations if the frame rate drops</label>
-          <label>Title <select id="title-treatment">
-            <option value="outline">Arashi Redux (default)</option>
-            <option value="classic">Original Arashi title</option>
-            <option value="rule">Alternative A: rule + small REDUX</option>
-            <option value="segment">Alternative C: segment-style REDUX</option>
-          </select></label>
-        </div>
-        <div class="row">
-          <button id="preset-original" type="button">Original look</button>
-          <button id="preset-default" type="button">Restore display defaults</button>
-        </div>
-      </fieldset>
-      <fieldset id="sound-options" class="row">
-        <legend>Sound</legend>
-        <label>Master <input id="master-volume" type="range" min="0" max="100" step="1" value="70"></label>
-        <label>Effects <input id="sfx-volume" type="range" min="0" max="100" step="1" value="100"></label>
-        <label><input id="muted" type="checkbox"> Mute</label>
-        <label><input id="loud-sounds" type="checkbox" checked> Loud sounds (original default)</label>
-        <label>Sounds <select id="sound-set">
-          <option value="original">Original Arashi sounds (default)</option>
-          <option value="authored">New effects made for Arashi Redux</option>
-        </select></label>
-        <label>Mixing <select id="audio-mixing">
-          <option value="classic">Classic: two channels with the original priorities</option>
-          <option value="layered">Layered: every sound plays (not original)</option>
-        </select></label>
-        <label>Sound check <select id="sound-check"></select></label> <button id="sound-play" type="button">Play</button>
-        <span id="audio-state" role="status"></span>
-      </fieldset>
-      <details>
-        <summary>Credits and licences</summary>
-        <p>Arashi Redux is a browser port of the Macintosh game Arashi (Project STORM) by Juri Munkki with Mike Zimmerman, Chris Yaryan, Janne Frösén, Hannu Aronsson and Sampo Kellomäki. Field shapes, colour tables, explosion tables, the level script, the title and game-over logos, the title pages and messages, the sound effects, the default score tables, the demo recordings and the game rules come from the original source archive (<a href="https://github.com/pulkomandy/Arashi/tree/9478ac6a1786c46b23c122a8f414b0e552576f41">pulkomandy/Arashi at 9478ac6</a>), used under the MIT licence below.</p>
-        <p>The original sound effects come from the same archive (resource SKIT 1002, as the shipped Arashi 1.1.1 plays them) and are used under its MIT licence below. The alternative "new effects" are made by this page from written recipes for Arashi Redux.</p>
-        <p>The segment character tables are adapted from <a href="https://github.com/stephank/arashi-js/tree/cb8c908591e8c73cd23508d177c9803325b7d12b">ArashiJS</a>, © 2010 Stéphan Kochen, GNU GPL version 2.</p>
-        <p>Arashi Redux itself is free software under the GNU General Public License, version 2 only, with no warranty. This file is built from readable source; the complete source, build script and tests are in the project repository (<a href="https://github.com/Retro-Redux/Arashi-Redux">Retro-Redux/Arashi-Redux</a>), and the script inside this page is that source, unminified.</p>
-        <details><summary>Original Arashi licence (MIT)</summary><pre>__MIT_LICENSE__</pre></details>
-        <details><summary>GNU General Public License, version 2</summary><pre>__GPL_LICENSE__</pre></details>
-      </details>
-      </div>
-    </div>
-  </div>
 </div>
-<footer><span id="note"></span><span id="info" aria-live="off"></span><span>M6B candidate build · not a release</span></footer>
+<footer><span id="note"></span><span id="info" aria-live="off"></span><button id="credits-open" type="button">Credits and licences</button><span>M6B candidate build · not a release</span></footer>
+<dialog id="credits" aria-labelledby="credits-heading">
+  <form method="dialog">
+    <h1 id="credits-heading">Credits and licences</h1>
+    <p>Arashi Redux is a browser port of the Macintosh game Arashi (Project STORM) by Juri Munkki with Mike Zimmerman, Chris Yaryan, Janne Frösén, Hannu Aronsson and Sampo Kellomäki. Field shapes, colour tables, explosion tables, the level script, the title and game-over logos, the title pages and messages, the sound effects, the default score tables, the demo recordings and the game rules come from the original source archive (<a href="https://github.com/pulkomandy/Arashi/tree/9478ac6a1786c46b23c122a8f414b0e552576f41">pulkomandy/Arashi at 9478ac6</a>), used under the MIT licence below.</p>
+    <p>The original sound effects come from the same archive (resource SKIT 1002, as the shipped Arashi 1.1.1 plays them) and are used under its MIT licence below. The alternative "new effects" are made by this page from written recipes for Arashi Redux.</p>
+    <p>The segment character tables are adapted from <a href="https://github.com/stephank/arashi-js/tree/cb8c908591e8c73cd23508d177c9803325b7d12b">ArashiJS</a>, © 2010 Stéphan Kochen, GNU GPL version 2.</p>
+    <p>Arashi Redux itself is free software under the GNU General Public License, version 2 only, with no warranty. This file is built from readable source; the complete source, build script and tests are in the project repository (<a href="https://github.com/Retro-Redux/Arashi-Redux">Retro-Redux/Arashi-Redux</a>), and the script inside this page is that source, unminified.</p>
+    <details><summary>Original Arashi licence (MIT)</summary><pre>__MIT_LICENSE__</pre></details>
+    <details><summary>GNU General Public License, version 2</summary><pre>__GPL_LICENSE__</pre></details>
+    <p><button type="submit" autofocus>Close</button></p>
+  </form>
+</dialog>
 <script>
 __SCRIPT__
 </script>
