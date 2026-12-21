@@ -9285,6 +9285,13 @@ function startApp(data, win = window, soundPack = null) {
   const brand = new TitleBrand('outline');
   let audioClock = 0;                               // game time in seconds: the steps' ticks, never the wall clock
   let crackFor = null, entranceFor = null;          // M6C: the main menu still owed its crack, the game its entrance sound
+  // M6C start prompt (owner 2026-12-20): browsers allow sound only after a click or a key, so when the
+  // page opens with sound locked (and sound would be heard at all) it shows CLICK OR PRESS ANY KEY and
+  // holds the main menu still behind it. The first click or key starts the sound and then the menu, so
+  // the logo sweep, REDUX and its crack always play together. Only on opening; review starts have their
+  // own Start notice.
+  let gate = false;
+  const GATE_TEXT = 'CLICK OR PRESS ANY KEY';
   const options = { ...DEFAULT_OPTIONS };
   const selectMemory = { thelevel: 0 };            // STLevelSelect.c keeps it in a static variable
   let sessionHighest = 9;                           // GameLoop.c highestLastLevel: the original, session-only rule
@@ -9301,6 +9308,7 @@ function startApp(data, win = window, soundPack = null) {
   let pendingNote = '';                            // a status message for the next menu shown
   const top = () => stack[stack.length - 1] || null;
   function activeMenu() {
+    if (gate) return null;
     if (top()) return top().menu;
     if (screen instanceof MainMenu && !screen.demo && screen.view === 'menu') return mainMenu;
     return null;
@@ -9868,6 +9876,7 @@ function startApp(data, win = window, soundPack = null) {
     const focused = pageActive();
     if (!focused) gamepad.clear();
     const p = r.pressed, any = Object.values(p).some(Boolean);
+    if (gate) { if (focused && any) passGate(); input.setPad({}); return; }
     if (screen instanceof MainMenu && screen.demo && !top()) { if (focused && any) mainWake(); input.setPad({}); return; }
     if (scoresUp()) {
       if (focused && any) {
@@ -9998,6 +10007,17 @@ function startApp(data, win = window, soundPack = null) {
     applySettings();
     return settings.masterVolume !== v;
   }
+  // The start prompt's click or key (or a gamepad button, which may not start the sound): sound starts,
+  // then the menu runs from its first step. The input does nothing else.
+  function passGate() {
+    if (!gate) return;
+    gate = false;
+    unlockAudio();
+    acc = 0; last = null;
+    canvas.focus();
+    menuLive.textContent = 'Main menu. ' + mainMenu.describe();
+    describe(); draw();
+  }
   // A menu or start-up sound (M6C, audio/uicues.mjs). Nothing plays for a hidden page; the engine
   // drops whatever cannot play now (sound not started, suspended in the background, muted).
   function uiCue(name, via = 'key', startup = false, note = null) {
@@ -10023,6 +10043,13 @@ function startApp(data, win = window, soundPack = null) {
   // 'A' / 'B' / 'C'): draw the screen as that renderer (evidence), else as its kind wants it.
   function drawOn(c, { advanced = false, look = null, menus: withMenus = true } = {}) {
     const appearance = look && look !== 'classic' ? look : settings.appearance;
+    if (gate) {                                    // the start prompt alone, dead centre, on the menu's backdrop
+      display.draw(c, screen, { overlay: null, advanced, as: 'redux', appearance });
+      const list = [], scale = 4;
+      textLines(GATE_TEXT, 320 - (GATE_TEXT.length * (scale * 3 + 3)) / 2, 248, scale, list, 636);
+      display.drawPauseMenu(c, screen, { title: list }, { dim: false, as: 'redux', appearance });
+      return;
+    }
     if (screen) {
       const as = look ? (look === 'classic' ? 'classic' : 'redux') : menuScreen(screen) ? 'redux' : undefined;
       display.draw(c, screen, { overlay: screen instanceof TitleSequence || (screen instanceof MainMenu && !screen.demo && screen.view === 'menu') ? brand.lines : null, advanced, as, appearance: look ? appearance : as === 'redux' ? settings.appearance : undefined });
@@ -10081,6 +10108,7 @@ function startApp(data, win = window, soundPack = null) {
       note.textContent = prefix + `${m} · level ${screen.level.lvNumber}` + (screen.level.doomsday === 1 ? ' · doomsday level' : '');
     } else if (screen instanceof LevelSelect) note.textContent = `${m} · choose a starting level: move the mouse, wheel or arrow keys; click or any key starts; Q or Return goes back`;
     else if (screen instanceof TitleSequence) note.textContent = `${m} · click or press a key to choose a starting level`;
+    else if (screen instanceof MainMenu && gate) note.textContent = 'Click or press any key to begin (it starts the sound)';
     else if (screen instanceof MainMenu) note.textContent = `${m} · main menu: arrow keys, mouse or gamepad choose; Enter, a click or A selects; Escape goes back`;
     else if (screen instanceof GameOver) note.textContent = `${m} · game over`;
     else note.textContent = prefix;
@@ -10263,7 +10291,7 @@ function startApp(data, win = window, soundPack = null) {
 
   // The main menu keeps running under its settings menus (no logo, no demo countdown); anything else
   // stops while a menu is up.
-  const running = () => !!screen && !paused && (!top() || screen instanceof MainMenu);
+  const running = () => !!screen && !paused && !gate && (!top() || screen instanceof MainMenu);
   function frame(now) {
     pollPad();
     if (running()) {
@@ -10301,6 +10329,7 @@ function startApp(data, win = window, soundPack = null) {
 
   canvas.addEventListener('mousedown', (e) => {
     if (credits.open) return;
+    if (gate) { e.preventDefault(); mainConsumed = true; passGate(); return; }
     if (suspendBusy) { e.preventDefault(); return; }
     if (scoresUp()) {
       e.preventDefault(); unlockAudio(); mainConsumed = true;
@@ -10351,6 +10380,10 @@ function startApp(data, win = window, soundPack = null) {
     // A page control below the playfield (the credits button) has the keyboard focus: its keys are its own.
     if (e.target && e.target !== canvas && e.target.closest && e.target.closest('footer')) return;
     if (e.key === 'Meta') input.releaseKeys();      // macOS: no key-up arrives for keys let go while Cmd is down
+    if (gate) {                                     // any key but browser shortcuts, modifiers and Tab
+      if (e.ctrlKey || e.altKey || e.metaKey || ['Meta', 'Control', 'Alt', 'Shift', 'Tab', 'CapsLock'].includes(e.key)) return;
+      e.preventDefault(); if (!e.repeat) passGate(); return;
+    }
     if (capturing) {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       e.preventDefault(); e.stopPropagation(); captureKey(e); return;
@@ -10423,6 +10456,7 @@ function startApp(data, win = window, soundPack = null) {
     get progress() { return progress; },
     get run() { return run; },
     get pausedBy() { return pausedBy; },
+    get gate() { return gate; },
     get resumePending() { return !!resumeTimer; },
     get suspendBusy() { return suspendBusy; },
     stateHash: () => (screen instanceof Game ? stateHash(screen) : null),
@@ -10457,12 +10491,13 @@ function startApp(data, win = window, soundPack = null) {
   // The game opens on the main menu (M6B, owner direction); a review start shows its notice.
   if (review) reviewNotice('REVIEW START', `Level ${review.level}${review.seed !== null ? ', seed ' + review.seed : ''}. Goes straight into the game; scores and progress are not recorded.`, 'START');
   else {
+    gate = audio.state === 'locked' && !settings.muted && settings.masterVolume > 0 && settings.sfxVolume > 0;
     toMainMenu();
     // Storage problems are said once on the main menu, in full under Settings.
     const short = storageNotes.unavailable ? 'This browser is not keeping data for this page - settings, scores and saved games last only until it closes. See Settings.'
       : storageNotes.unreadable ? 'Stored data could not be read, so defaults are used. See Settings.' : storageNotes.settings ? 'Settings could not be stored. See Settings.' : '';
     if (short) { mainMenu.message = short; pendingNote = ''; }
-    menuLive.textContent = (short ? short + ' ' : '') + 'Main menu. ' + mainMenu.describe();
+    menuLive.textContent = gate ? 'Arashi Redux. Click or press any key to begin.' : (short ? short + ' ' : '') + 'Main menu. ' + mainMenu.describe();
     draw();
   }
   describe();

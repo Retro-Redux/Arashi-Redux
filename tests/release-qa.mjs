@@ -64,6 +64,8 @@ async function open(url, vp = { width: 1280, height: 800 }, init = null) {
   page.on('request', (r) => { const u = r.url(); if (!u.startsWith(http) && !u.startsWith('file://') && !(hosted && u.startsWith(hosted)) && !u.startsWith('data:')) problems.push('foreign request: ' + u); });
   await page.goto(url);
   await page.waitForFunction(() => !!window.__arashi);
+  // The start prompt (M6C): a key gets past it, as a player's first key does.
+  if (await page.evaluate(() => !!window.__arashi.gate)) { await page.keyboard.press('Space'); await page.waitForFunction(() => !window.__arashi.gate); }
   return { ctx, page };
 }
 const envOf = (page) => page.evaluate(() => ({
@@ -179,6 +181,7 @@ for (const [w, h, kind] of SIZES) {
   await p2.evaluate((t) => localStorage.setItem('arashi-redux.suspend.v1.arcade', t), stored);
   await p2.reload();
   await p2.waitForFunction(() => !!window.__arashi);
+  if (await p2.evaluate(() => !!window.__arashi.gate)) { await p2.keyboard.press('Space'); await p2.waitForFunction(() => !window.__arashi.gate); }   // M6C start prompt
   const listed = await p2.evaluate(() => ({ can: window.__arashi.mainMenu.rows.includes('resume') }));
   // M6B: from the main menu's Resume suspended run row (Start game, Mode, Resume…).
   await p2.keyboard.press('ArrowDown'); await p2.keyboard.press('ArrowDown');

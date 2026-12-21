@@ -116,6 +116,7 @@ async function shellMoments(dir) {
   await page.evaluate(() => localStorage.clear());
   await page.goto(page0);
   await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
+  if (await page.evaluate(() => !!window.__arashi.gate)) { await page.keyboard.press('Space'); await page.waitForFunction(() => !window.__arashi.gate); }   // M6C start prompt
   // A real suspended run first, so the main menu shows every row (Resume suspended run included).
   await page.keyboard.press('Enter');                             // START GAME
   await page.waitForFunction(() => window.__arashi.mode === 'LevelSelect');
@@ -249,6 +250,8 @@ async function settingsShots(dir) {
   await page.goto(page0);
   await page.evaluate(() => localStorage.clear());
   await page.goto(page0);
+  await page.waitForFunction(() => !!window.__arashi);
+  if (await page.evaluate(() => !!window.__arashi.gate)) { await page.keyboard.press('Space'); await page.waitForFunction(() => !window.__arashi.gate); }   // M6C start prompt
   // REDUX begins half a second after ARASHI first appears, while ARASHI is still sweeping in.
   await page.waitForFunction(() => { const m = window.__arashi.mainMenu; return m && m.redux && m.sinceLogo >= 14; }, null, { timeout: 10000, polling: 10 });
   await page.locator('#screen').screenshot({ path: `${d}/main-menu-redux-begins.png` });

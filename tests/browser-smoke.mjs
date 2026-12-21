@@ -409,7 +409,9 @@ for (const [lv, check] of [[11, 'fuseballs'], [17, 'pulsars'], [33, 'fuseTankers
 const plain = url.split('?')[0];
 const shell = () => page.evaluate(() => { const a = window.__arashi, s = a.screen; return { kind: a.mode, stage: s && s.mainStage, select: s && s.current ? s.current.levelnumber : null, level: a.game ? a.game.level.lvNumber : null, phase: a.game ? a.game.phase : null, go: s && s.stage, score: a.game ? a.game.hero.score : null }; });
 const waitShell = async (fn, what, ms = 30000) => { const t = Date.now(); for (;;) { const v = await shell(); if (fn(v)) return v; if (Date.now() - t > ms) assert.fail('timed out waiting for ' + what + ': ' + JSON.stringify(v)); await page.waitForTimeout(40); } };
-const gotoPlain = async () => { await page.goto(plain); await page.waitForFunction(() => window.__arashi && window.__arashi.mode === 'MainMenu'); };
+// The start prompt (M6C): opening with sound locked shows CLICK OR PRESS ANY KEY; Space gets past it.
+const passGate = async (pg = page) => { if (await pg.evaluate(() => !!(window.__arashi && window.__arashi.gate))) { await pg.keyboard.press('Space'); await pg.waitForFunction(() => !window.__arashi.gate); } };
+const gotoPlain = async (pass = true) => { await page.goto(plain); await page.waitForFunction(() => window.__arashi && window.__arashi.mode === 'MainMenu'); if (pass) await passGate(); };
 // The main menu's rows, at fixed places (from y 336 in the 640 x 480 frame, 24 apart): for clicks while a
 // demo plays (no menu then).
 const mainPoint = (index) => page.evaluate((index) => {
@@ -432,7 +434,18 @@ const finishGameOver = async () => {
 const endGame = async () => { if ((await state()).mode !== 'paused') await page.keyboard.press('KeyP'); await chooseConfirmed('end'); await finishGameOver(); };
 await gotoPlain();
 await page.evaluate(() => localStorage.clear());
-await page.goto(plain);
+await gotoPlain(false);
+// M6C start prompt: the menu holds still behind CLICK OR PRESS ANY KEY until the first click or key.
+await page.waitForTimeout(800);
+const gated = await page.evaluate(() => ({ gate: window.__arashi.gate, steps: window.__arashi.screen.stepCount, audio: window.__arashi.audio.state, rows: window.__arashi.menus.active, ui: window.__arashi.audio.uiTrace.length }));
+ok(gated.gate && gated.steps === 0 && gated.audio === 'locked' && gated.rows === null && gated.ui === 0, 'M6C: the page opens on the start prompt: nothing moves, no rows, sound locked: ' + JSON.stringify(gated));
+ok(await lit() > 200, 'the prompt is drawn');
+await shot('00-start-prompt');
+await page.keyboard.press('Shift');
+ok(await page.evaluate(() => window.__arashi.gate), 'a modifier key alone does not pass it');
+{ const b = await page.locator('#screen').boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }   // a click on the playfield passes it
+await page.waitForFunction(() => !window.__arashi.gate);
+ok(await page.evaluate(() => ['starting', 'running'].includes(window.__arashi.audio.state) && window.__arashi.mainMenu.row === 'start'), 'a click passes the prompt and starts the sound; it chooses nothing');
 // REDUX begins half a second after ARASHI first appears, while ARASHI still sweeps (owner direction).
 const markSeen = await page.evaluate(() => new Promise((resolve) => {
   const t0 = performance.now();
@@ -541,14 +554,14 @@ await setValue('mode', 'ARCADE');
 // ---- Sound (M3B): unlock on a gesture, the original calls reach the engine, pause/resume, settings,
 // volume keys; no requests beyond the page itself. ----
 const audio = () => page.evaluate(() => { const a = window.__arashi.audio; return { state: a.state, ctx: a.ctx ? a.ctx.state : null, time: a.ctx ? a.ctx.currentTime : 0, played: a.played, trace: a.trace.map((t) => t.call + ' -> ' + t.result) }; });
-await gotoPlain();
-await page.waitForFunction(() => window.__arashi.audio.uiTrace.length >= 1);
+await gotoPlain(false);
 let au = await audio();
 ok(au.state === 'locked' && au.ctx === null, 'no audio context before a gesture: ' + au.state);
-ok(au.trace.length === 0, 'M6C: no Blast as the main menu sweeps in (the crack at REDUX replaces it): ' + au.trace.join(' | '));
-await page.keyboard.press('ArrowDown');                                // the first key is the gesture
+await page.keyboard.press('ArrowDown');                                // the first key is the gesture (it passes the start prompt)
 au = await audio();
 ok(au.state === 'running' || au.state === 'starting', 'the first key starts the audio context (' + au.state + ', context ' + au.ctx + ')');
+await page.waitForFunction(() => window.__arashi.audio.uiTrace.some((x) => x.cue === 'crack'));
+ok((await audio()).trace.length === 0, 'M6C: no Blast as the main menu sweeps in (the crack at REDUX replaces it): ' + (await audio()).trace.join(' | '));
 const t1 = au.time; await page.waitForTimeout(500); au = await audio();
 const audioClockRuns = au.time > t1;
 ok(true, 'audio context clock ' + (audioClockRuns ? 'advancing (' + (au.time - t1).toFixed(2) + ' s in 0.5 s)' : 'not advancing in this headless run'));
@@ -608,18 +621,30 @@ const uiFrom = async (n) => (await ui()).slice(n);
 const said = (list) => list.map((x) => `${x.cue}/${x.via}: ${x.result}`).join(' | ');
 const played = (list, cue) => list.filter((x) => x.cue === cue && x.result.startsWith('played'));
 await endGame();
-await gotoPlain();
-await page.waitForFunction(() => window.__arashi.audio.uiTrace.some((x) => x.cue === 'crack'));
-let u = await ui();
-ok(u.length === 1 && u[0].cue === 'crack' && u[0].result === 'missed (locked)', 'M6C: REDUX appears before any gesture, so its crack is missed: ' + said(u));
-ok(u[0].note.sinceLogo === 10 && u[0].note.step === 11, 'M6C: the crack is asked for on the step REDUX first draws, 10 steps after ARASHI (' + JSON.stringify(u[0].note) + ')');
-const gamePlayed0 = (await audio()).played;
-await page.keyboard.press('ArrowDown');                                 // the first gesture
-u = await uiFrom(1);
-ok(u.length === 1 && u[0].cue === 'move' && u[0].via === 'key' && u[0].result === 'played', 'M6C: the first key moves the selection with one tick, and starts sound: ' + said(u));
+await gotoPlain(false);
 await page.waitForTimeout(700);
+let u = await ui();
+ok(u.length === 0 && await page.evaluate(() => window.__arashi.gate), 'M6C: on the start prompt the menu waits: no crack is due yet: ' + said(u));
+await page.keyboard.press('Enter');                                     // the gesture: passes the prompt, chooses nothing
+await page.waitForFunction(() => window.__arashi.audio.uiTrace.some((x) => x.cue === 'crack'));
+u = await ui();
+ok(u.length === 1 && u[0].cue === 'crack' && u[0].result === 'played' && (await menus()).active.row === 'start', 'M6C: after the prompt, the crack plays as REDUX first appears (the prompt\'s key chose nothing): ' + said(u));
+ok(u[0].note.sinceLogo === 10 && u[0].note.step === 11, 'M6C: on the step REDUX first draws, 10 steps after ARASHI (' + JSON.stringify(u[0].note) + ')');
+const gamePlayed0 = (await audio()).played;
+await page.keyboard.press('ArrowDown');
 u = await uiFrom(1);
-ok(!u.some((x) => x.cue === 'crack'), 'M6C: the missed crack is never played late');
+ok(u.length === 1 && u[0].cue === 'move' && u[0].via === 'key' && u[0].result === 'played', 'M6C: a key moves the selection with one tick: ' + said(u));
+// Opened with sound muted (or at volume 0): no prompt, the menu runs at once.
+{
+  const st = await page.evaluate(() => localStorage.getItem('arashi-redux.settings.v7'));
+  await page.evaluate((t) => { const o = JSON.parse(t); o.muted = true; localStorage.setItem('arashi-redux.settings.v7', JSON.stringify(o)); }, st);
+  await gotoPlain(false);
+  await page.waitForTimeout(500);
+  ok(await page.evaluate(() => !window.__arashi.gate && window.__arashi.screen.stepCount > 3), 'M6C: opened muted: no start prompt, the menu runs');
+  await page.evaluate((t) => localStorage.setItem('arashi-redux.settings.v7', t), st);
+  await gotoPlain();
+  await page.waitForFunction(() => window.__arashi.audio.uiTrace.some((x) => x.cue === 'crack'));   // this menu's crack, before the checks below
+}
 // A held key: the first press ticks, the auto-repeats are silent.
 let n0 = (await ui()).length;
 await page.keyboard.down('ArrowDown'); for (let i = 0; i < 4; i++) { await page.keyboard.down('ArrowDown'); await page.waitForTimeout(30); } await page.keyboard.up('ArrowDown');
@@ -676,7 +701,7 @@ n0 = (await ui()).length;
 for (let k = 0; k < 3; k++) { await page.mouse.move(top0.x, top0.y, { steps: 3 }); await page.mouse.move(bottom0.x, bottom0.y, { steps: 3 }); }
 u = await uiFrom(n0);
 const hoverPlayed = played(u, 'move').length;
-ok(u.length > hoverPlayed && hoverPlayed >= 1 && u.every((x) => x.via === 'hover' && (x.result === 'played' || x.result === 'skipped (gliding)')), `M6C: gliding over the rows: ${hoverPlayed} of ${u.length} selection changes ticked` + (hoverPlayed ? "" : " " + said(u)));
+ok(u.length > hoverPlayed && hoverPlayed >= 1 && u.every((x) => x.via === 'hover' && (x.result === 'played' || x.result === 'skipped (gliding)')), `M6C: gliding over the rows: ${hoverPlayed} of ${u.length} selection changes ticked` + " " + said(u));
 n0 = (await ui()).length;
 for (let i = 0; i < 8; i++) await page.mouse.wheel(0, i % 2 ? -100 : 100);
 u = await uiFrom(n0);
@@ -1528,6 +1553,7 @@ await gotoPlain();
 // A second tab in the same profile (same storage): a window the page opens.
 const [page2] = await Promise.all([page.waitForEvent('popup'), page.evaluate((u) => { window.open(u, '_blank'); }, plain)]);
 await page2.waitForFunction(() => window.__arashi && window.__arashi.mainMenu && window.__arashi.mainMenu.rows.includes('resume'), null, { timeout: 30000 });
+await passGate(page2);
 const locks = await page.evaluate(() => !!(navigator.locks && navigator.locks.request));
 for (const pg of [page, page2]) await pg.evaluate(() => { for (let i = 0; i < 2; i++) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown', key: 'ArrowDown', bubbles: true, cancelable: true })); });
 ok((await page.evaluate(() => window.__arashi.mainMenu.row)) === 'resume' && (await page2.evaluate(() => window.__arashi.mainMenu.row)) === 'resume', 'both tabs on Resume suspended run');
@@ -1559,14 +1585,14 @@ ok(/changed since it was shown; nothing was discarded/.test((await active()).mes
 await choose('discard-arcade'); await choose('no');
 ok(await stored() === textB && /Cancelled/.test((await active()).message), 'Cancel on Discard: nothing changed');
 // PMO finding 3: another tab storing, replacing or removing a suspended run updates the main menu's row.
-await page.goto(plain);
-await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
+await gotoPlain();
 const mmRows = () => page.evaluate(() => window.__arashi.mainMenu.rows.join());
 ok(await mmRows() === 'start,mode,resume,scores,settings', 'a stored run is offered on the main menu (every row present)');
 await page.waitForFunction(() => window.__arashi.screen.swept, null, { timeout: 30000 });
 await shot('70-main-menu-all-rows');
 const [tab2] = await Promise.all([page.waitForEvent('popup'), page.evaluate((u) => { window.open(u, '_blank'); }, plain)]);
 await tab2.waitForFunction(() => !!window.__arashi);
+await passGate(tab2);
 await tab2.evaluate((k) => localStorage.removeItem(k), SK('arcade'));
 await page.waitForFunction(() => !window.__arashi.mainMenu.rows.includes('resume'), null, { timeout: 5000 });
 ok(true, 'removed in another tab: the Resume row goes at once');
@@ -1752,6 +1778,7 @@ ok(!(await mainMsg()), 'readable again: no notice');
   await p2.addInitScript(() => { Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } }); });
   await p2.goto(plain);
   await p2.waitForFunction(() => window.__arashi && window.__arashi.mode === 'MainMenu');
+  await passGate(p2);
   const n = await p2.evaluate(() => window.__arashi.mainMenu.message);
   ok(/not keeping data for this page/.test(n), 'storage blocked: the main menu says nothing will be kept');
   await p2.keyboard.press('Enter');                                  // START GAME: the level select
