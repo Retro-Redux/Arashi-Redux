@@ -58,10 +58,8 @@ export function buildSettingsMenus(api) {
     { title: 'SETTINGS', top: 150, labelX: 236, valueX: 400, body: () => [api.storageNote()].filter(Boolean) });
 
   make('display', [
-    pick('renderer', 'GAMEPLAY', 'renderer', [['classic', 'CLASSIC'], ['redux', 'REDUX']], { visual: true,
-      help: () => (s.renderer === 'classic' ? 'THE ORIGINAL PICTURE. ' : 'THE SELECTED REDUX APPEARANCE. ')
-        + (s.keys.toggleRenderer.length ? menuKeyName(s.keys.toggleRenderer[0]) + ' SWITCHES AT ANY TIME' : 'NO KEY IS SET TO SWITCH (CONTROLS, CHANGE KEYS)') }),
-    pick('appearance', 'REDUX APPEARANCE', 'appearance', [['A', 'SPECTRAL'], ['B', 'GLASS'], ['C', 'RAILS']], { visual: true, help: 'THE MENUS ALWAYS USE IT, AND GAMEPLAY WHEN SET TO REDUX' }),
+    pick('appearance', 'REDUX APPEARANCE', 'appearance', [['A', 'SPECTRAL'], ['B', 'GLASS'], ['C', 'RAILS']], { visual: true,
+      help: () => 'MENUS ALWAYS USE IT. ' + (s.keys.toggleRenderer.length ? menuKeyName(s.keys.toggleRenderer[0]) + ' OR PAUSE MENU LOOK' : 'PAUSE MENU LOOK') + ' SWITCHES GAMEPLAY' }),
     pick('reduxBackground', 'REDUX BACKGROUND', 'reduxBackground', [['black', 'BLACK'], ['stars', 'STARFIELD'], ['nebula', 'NEBULA'], ['aurora', 'AURORA']], { visual: true }),
     pick('background', 'CLASSIC BACKGROUND', 'background', [['dynamic', 'DYNAMIC'], ['subtle', 'SUBTLE'], ['black', 'BLACK']], { visual: true,
       help: () => ({ dynamic: 'LEVEL COLOUR AND RIM ECHOES (DEFAULT)', subtle: 'A QUIETER LEVEL COLOUR', black: 'BLACK, AS IN THE ORIGINAL' })[s.background] }),

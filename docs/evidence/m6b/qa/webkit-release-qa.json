@@ -1,7 +1,7 @@
 {
  "engine": "webkit",
  "version": "17.4",
- "date": "2026-12-20",
+ "date": "2026-12-21",
  "results": [
   {
    "area": "environment",
@@ -109,7 +109,7 @@
    "area": "suspend",
    "check": "a run suspended by the accepted M4B build (5befa58) is offered on the main menu and resumes in this build to the same state",
    "result": "pass",
-   "detail": "level 1, 113 steps, state 986b4f759b010df4 → 986b4f759b010df4"
+   "detail": "level 1, 113 steps, state efeafaeaec299648 → efeafaeaec299648"
   },
   {
    "area": "console",

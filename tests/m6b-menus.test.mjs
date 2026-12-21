@@ -45,7 +45,7 @@ test('settings: every player-facing setting of the old options window is reachab
   const all = Object.values(menus).flatMap((m) => m.rows.map((r) => r.id));
   // Each setting key → the row that changes it.
   const reach = {
-    renderer: 'renderer', appearance: 'appearance', reduxBackground: 'reduxBackground', background: 'background', decorFallback: 'decorFallback',
+    appearance: 'appearance', reduxBackground: 'reduxBackground', background: 'background', decorFallback: 'decorFallback',
     controlPreset: 'preset', reverseKeys: 'steering', autofire: 'autofire', mouseMode: 'mouseMode', sensitivity: 'sensitivity', wheel: 'wheel', reverseWheel: 'reverseWheel',
     'mouseButtons.0': 'button0', 'mouseButtons.1': 'button1', 'mouseButtons.2': 'button2', 'pad.enabled': 'padEnabled', 'pad.deadZone': 'deadZone',
     'pad.fire': 'pad-fire', 'pad.zap': 'pad-zap', 'pad.pause': 'pad-pause', masterVolume: 'masterVolume', sfxVolume: 'sfxVolume', muted: 'muted', loudSounds: 'loudSounds',
@@ -54,6 +54,10 @@ test('settings: every player-facing setting of the old options window is reachab
   };
   for (const [k, id] of Object.entries(reach)) assert.ok(all.includes(id), k + ' has a row (' + id + ')');
   for (const a of ACTIONS) assert.ok(all.includes('key-' + a), 'key binding for ' + a);
+  // The gameplay renderer is not a Settings row (PMO): the rebindable toggle key and the pause menu's
+  // Look choose it, and Original look / Restore defaults still set it.
+  assert.ok(!all.includes('renderer') && !/GAMEPLAY/.test(menus.display.rows.map((r) => r.label).join(' ')), 'no gameplay Classic/Redux selector in Settings');
+  assert.ok(all.includes('key-toggleRenderer'), 'the renderer toggle key can still be changed');
   for (const id of ['suspended', 'stats', 'resetProgress', 'resetStats', 'original', 'defaults', 'restore']) assert.ok(all.includes(id), id);
   const labels = Object.values(menus).flatMap((m) => m.rows.map((r) => r.label)).join(' ');
   assert.ok(!/TITLE|SOUND CHECK|TREATMENT|GLOW|PARTICLE|TRAIL|LAB|DEBUG/.test(labels), 'no title treatments, sound check or developer controls: ' + labels);
@@ -85,8 +89,11 @@ test('settings: display changes are remembered as chosen (explicit); presets and
   assert.equal(settings.appearance, 'B');
   assert.equal(settings.renderer, 'classic', 'choosing an appearance in Settings does not switch the gameplay renderer (the menus show it)');
   assert.ok(settings.explicit.includes('appearance'));
-  d.index = ids(d).indexOf('renderer'); d.change(1);
-  assert.equal(settings.renderer, 'redux'); assert.ok(settings.explicit.includes('renderer'));
+  assert.deepEqual(ids(d), ['appearance', 'reduxBackground', 'background', 'decorFallback', 'original', 'defaults', 'back'], 'Display: no gameplay selector');
+  assert.match(d.helpOf(d.rows[0]), /^MENUS ALWAYS USE IT\. R OR PAUSE MENU LOOK SWITCHES GAMEPLAY$/);
+  settings.keys.toggleRenderer = [];
+  assert.match(d.helpOf(d.rows[0]), /^MENUS ALWAYS USE IT\. PAUSE MENU LOOK SWITCHES GAMEPLAY$/, 'with no toggle key the help names only Look');
+  settings.keys.toggleRenderer = ['KeyR'];
   d.index = ids(d).indexOf('original'); d.activate();
   d.index = ids(d).indexOf('defaults'); d.activate();
   const c = menus.controls;

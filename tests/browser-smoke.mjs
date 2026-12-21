@@ -672,10 +672,10 @@ ok((await menus()).stack.join() === 'settings', 'gamepad: down to Settings; A op
 await padPress(0);
 ok((await active()).name === 'display', 'A opens Display');
 await padPress(15);
-ok(await page.evaluate(() => window.__arashi.settings.renderer === 'redux'), 'D-pad right changes the Gameplay look');
+ok(await page.evaluate(() => window.__arashi.settings.appearance === 'B' && window.__arashi.settings.renderer === 'classic'), 'D-pad right changes the Redux appearance (gameplay stays Classic)');
 await padPress(14);
 await padPress(13);
-ok((await active()).row === 'appearance' && await page.evaluate(() => window.__arashi.settings.renderer === 'classic'), 'left changes it back; down moves');
+ok((await active()).row === 'reduxBackground' && await page.evaluate(() => window.__arashi.settings.appearance === 'A'), 'left changes it back; down moves');
 await padPress(1); await padPress(1);
 ok((await menus()).stack.length === 0 && (await page.evaluate(() => window.__arashi.mode)) === 'MainMenu', 'B, B: back to the main menu');
 await page.evaluate(() => { window.__fakePad = null; });
@@ -717,12 +717,13 @@ ok(/Default controls restored/.test((await active()).message), 'Restore defaults
 await page.keyboard.press('Escape');
 await choose('display');
 m = await active();
-ok(m.rows.join() === 'renderer,appearance,reduxBackground,background,decorFallback,original,defaults,back', 'Display: gameplay look, Redux appearance, Redux background, Classic background, lighten if slow, Original look, Restore defaults (no title choice, no sliders)');
-ok(/R SWITCHES AT ANY TIME/.test(m.help), 'the gameplay row names the toggle key (' + m.help + ')');
+ok(m.rows.join() === 'appearance,reduxBackground,background,decorFallback,original,defaults,back', 'Display: Redux appearance, Redux background, Classic background, lighten if slow, Original look, Restore defaults (no gameplay selector, no title choice, no sliders)');
+ok(/R OR PAUSE MENU LOOK SWITCHES GAMEPLAY/.test(m.help), 'the appearance row names the toggle key and Look (' + m.help + ')');
 await shot('41-settings-display');
 await setValue('appearance', 'GLASS');
 ok(await page.evaluate(() => window.__arashi.settings.renderer === 'classic' && window.__arashi.display.appearance === 'B'), 'choosing the appearance keeps Classic gameplay (the menus show it)');
-await setValue('renderer', 'REDUX');
+await page.keyboard.press('KeyR');                                // the rebindable toggle still works on the menus
+ok(await page.evaluate(() => window.__arashi.settings.renderer === 'redux' && window.__arashi.settings.explicit.includes('renderer')), 'R on Display switches gameplay to Redux');
 await page.keyboard.press('Escape'); await choose('accessibility');
 await shot('46-settings-accessibility');
 await setValue('reduceFlashing', 'NO FLASHES');
@@ -807,7 +808,7 @@ await gotoPlain();
 const takenMsg = await bindSlot('fire', 1, 'KeyR');
 ok(await page.evaluate(() => { const k = window.__arashi.settings.keys; return k.fire.includes('KeyR') && k.toggleRenderer.length === 0; }) && /taken from CLASSIC \/ REDUX/.test(takenMsg), 'binding R to Fire takes it from the toggle, as for any action (' + takenMsg + ')');
 await openSet('display');
-ok(/NO KEY IS SET TO SWITCH/.test((await active()).help), 'the display settings say the toggle has no key');
+ok(/^MENUS ALWAYS USE IT\. PAUSE MENU LOOK SWITCHES GAMEPLAY$/.test((await active()).help), 'the display settings name only Look when the toggle has no key (' + (await active()).help + ')');
 await bindSlot('toggleRenderer', 0, 'KeyT');
 ok(await page.evaluate(() => window.__arashi.settings.keys.toggleRenderer[0] === 'KeyT'), 'the toggle rebinds to T');
 await toArcadeGame();
@@ -846,7 +847,10 @@ await page.keyboard.press('ArrowUp');
 ok(await shown() !== was, 'in play the arrow switches the look');
 await endGame();
 await bindSlot('toggleRenderer', 0, 'KeyT');
-await openSet('display'); await setValue('renderer', 'REDUX'); await setValue('appearance', 'GLASS');
+await openSet('display');
+if (await page.evaluate(() => window.__arashi.settings.renderer !== 'redux')) await page.keyboard.press('KeyT');   // the toggle, now on T
+ok(await page.evaluate(() => window.__arashi.settings.renderer === 'redux'), 'T on Display: Redux gameplay');
+await setValue('appearance', 'GLASS');
 await page.goto(url);
 ok(await page.evaluate(() => { const a = window.__arashi; return a.display.reduxShown && a.settings.appearance === 'B' && a.settings.keys.toggleRenderer[0] === 'KeyT' && a.settings.keys.fire.includes('KeyR'); }), 'after a reload: Redux Glass, the new keys (settings persist)');
 await gotoPlain();
@@ -970,6 +974,94 @@ await page.keyboard.press('KeyP');
 await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 await page.waitForTimeout(1400);
 ok((await state()).mode === 'paused', 'a manual pause is never resumed by itself');
+// M6B PMO finding: anything done on the pause menu during the auto-resume second stops the countdown
+// (keyboard, mouse hover, click and wheel, gamepad), and an automatic resume never closes a confirmation.
+// Headless pages may say they have no focus; the page is told it has, so the countdown really runs.
+// The pause menu's confirmation is Suspend run's "replace the suspended run": one is planted.
+await page.evaluate(() => { window.__hasFocus = document.hasFocus.bind(document); document.hasFocus = () => true; localStorage.setItem('arashi-redux.suspend.v1.arcade', 'planted'); });
+const plantKept = () => page.evaluate(() => localStorage.getItem('arashi-redux.suspend.v1.arcade') === 'planted');
+const ar = () => page.evaluate(() => { const a = window.__arashi; return { mode: a.mode, pending: a.resumePending, by: a.pausedBy, stack: a.menus.stack.join(), row: a.menus.active && a.menus.active.row, message: a.menu.message }; });
+const toRunning = async () => {
+  for (let i = 0; i < 6 && (await state()).mode !== 'running'; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(60); }
+  ok((await state()).mode === 'running', 'back in play');
+};
+// Lose the window and get it back: the pause menu counts down one second.
+const countdown = async () => {
+  await toRunning();
+  await page.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
+  const c = await ar();
+  ok(c.mode === 'paused' && c.pending && c.by === 'focus' && c.stack === 'pause' && /Resuming in one second/.test(c.message), 'focus back: the auto-resume countdown is running (' + JSON.stringify(c) + ')');
+};
+// After the second (and more): still paused, the menu still up, and nothing resumes on the next return.
+const stayed = async (what, stack = 'pause') => {
+  await page.waitForTimeout(1400);
+  let c = await ar();
+  ok(c.mode === 'paused' && !c.pending && c.by === 'user' && c.stack === stack, what + ': the countdown stopped; still paused (' + JSON.stringify(c) + ')');
+  if (stack === 'pause') ok(!/Resuming/.test(c.message || ''), what + ': the countdown note is gone (' + c.message + ')');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(1200);
+  c = await ar();
+  ok(c.mode === 'paused' && !c.pending && c.stack === stack, what + ': coming back to the window again does not resume it');
+};
+await countdown();
+await page.waitForTimeout(1400);
+ok((await state()).mode === 'running', 'auto-resume with no input: resumed after one second');
+await countdown();
+await page.keyboard.press('ArrowDown');
+ok((await ar()).row === 'look', 'keyboard: Down moves during the countdown');
+await stayed('keyboard (arrow)');
+await countdown();
+await page.keyboard.press('Escape');
+ok((await ar()).message === 'Staying paused', 'Escape during the countdown: the pause menu says it stays paused');
+await stayed('keyboard (Escape)');
+await countdown();
+// The mouse capture was released by the pause: a first move only arms hovering, the next one selects.
+let arPt = await point('save');
+await page.mouse.move(arPt.x + 30, arPt.y + 30); await page.mouse.move(arPt.x + 30, arPt.y); await page.mouse.move(arPt.x, arPt.y, { steps: 3 });
+ok((await ar()).row === 'save', 'mouse: hovering selects Save game during the countdown');
+await stayed('mouse hover');
+await countdown();
+arPt = await point('resume');
+await page.mouse.move(arPt.x, arPt.y - 60); await page.mouse.move(arPt.x + 8, arPt.y - 64, { steps: 3 });
+ok((await ar()).row === 'resume' && (await ar()).pending, 'mouse: moving off the rows changes nothing (still counting down)');
+await page.mouse.wheel(0, 120); await page.waitForTimeout(100);
+await stayed('mouse wheel');
+await countdown();
+await clickRow('suspend');
+ok((await ar()).stack === 'pause,confirm', 'mouse: a click on Suspend run opens its confirmation (replace the stored run) during the countdown');
+await stayed('mouse click (confirmation)', 'pause,confirm');
+await page.keyboard.press('Escape');
+ok((await ar()).stack === 'pause' && (await state()).mode === 'paused' && await plantKept(), 'Escape cancels the confirmation; still paused; nothing replaced');
+await countdown();
+for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+await page.keyboard.press('Enter');
+ok((await ar()).stack === 'pause,confirm', 'keyboard: Up to Suspend run, Enter opens its confirmation during the countdown');
+await stayed('keyboard (confirmation)', 'pause,confirm');
+// A confirmation already open when the window is lost and comes back: no countdown at all.
+await page.keyboard.press('Escape');
+await page.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
+ok(!(await ar()).pending, 'no countdown after a pause by hand');
+await page.keyboard.press('Enter');
+await page.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
+ok((await ar()).stack === 'pause,confirm' && !(await ar()).pending, 'a confirmation up when the window comes back: no countdown');
+await page.waitForTimeout(1400);
+ok((await ar()).stack === 'pause,confirm' && (await state()).mode === 'paused', 'the confirmation stays up');
+await page.keyboard.press('Escape');
+// The gamepad: a D-pad press, then A on End game's confirmation.
+await page.evaluate(() => window.__setPad([])); await page.waitForTimeout(200);
+await countdown();
+await padPress(13);
+ok((await ar()).row === 'look', 'gamepad: D-pad down moves during the countdown');
+await stayed('gamepad (D-pad)');
+await countdown();
+for (let i = 0; i < 3; i++) await padPress(12);
+await padPress(0);
+ok((await ar()).stack === 'pause,confirm', 'gamepad: up to Suspend run, A opens its confirmation during the countdown');
+await stayed('gamepad (confirmation)', 'pause,confirm');
+await padPress(1);
+ok((await ar()).stack === 'pause' && await plantKept(), 'gamepad B cancels the confirmation; nothing replaced');
+await page.evaluate(() => { window.__fakePad = null; }); await page.waitForTimeout(200);
+await page.evaluate(() => { document.hasFocus = window.__hasFocus; localStorage.removeItem('arashi-redux.suspend.v1.arcade'); });
 await choose('end'); await finishGameOver();
 await openSet('accessibility');
 await setValue('autofireA', 'OFF'); await setValue('autoResume', 'OFF');

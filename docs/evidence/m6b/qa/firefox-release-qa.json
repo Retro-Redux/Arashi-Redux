@@ -1,7 +1,7 @@
 {
  "engine": "firefox",
  "version": "148.0.2",
- "date": "2026-12-20",
+ "date": "2026-12-21",
  "results": [
   {
    "area": "environment",
@@ -109,7 +109,7 @@
    "area": "suspend",
    "check": "a run suspended by the accepted M4B build (5befa58) is offered on the main menu and resumes in this build to the same state",
    "result": "pass",
-   "detail": "level 1, 113 steps, state 4ced9081219d6433 → 4ced9081219d6433"
+   "detail": "level 1, 113 steps, state c23b2bdbc8bf1427 → c23b2bdbc8bf1427"
   },
   {
    "area": "console",

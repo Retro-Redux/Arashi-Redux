@@ -1,7 +1,7 @@
 {
  "engine": "chrome",
  "version": "150.0.7871.125",
- "date": "2026-12-20",
+ "date": "2026-12-21",
  "results": [
   {
    "area": "environment",
@@ -109,13 +109,13 @@
    "area": "suspend",
    "check": "a run suspended by the accepted M4B build (5befa58) is offered on the main menu and resumes in this build to the same state",
    "result": "pass",
-   "detail": "level 1, 113 steps, state 234c7fd8c2a1f07f → 234c7fd8c2a1f07f"
+   "detail": "level 1, 113 steps, state d394d89d2ab7e11a → d394d89d2ab7e11a"
   },
   {
    "area": "console",
    "check": "the M4B comparison page and hosted preview (old build)",
    "result": "info",
-   "detail": "http://127.0.0.1:56797/m4b-index.html error: Failed to load resource: the server responded with a status of 404 (Not Found) | not found: /favicon.ico"
+   "detail": "http://127.0.0.1:60877/m4b-index.html error: Failed to load resource: the server responded with a status of 404 (Not Found) | not found: /favicon.ico"
   },
   {
    "area": "console",

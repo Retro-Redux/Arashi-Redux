@@ -551,8 +551,9 @@ export function startApp(data, win = window, soundPack = null) {
     if (r.action === 'browser') return;
     unlockAudio();
     if (r.prevent) e.preventDefault();
+    const stayed = stayPaused();                    // any key on a menu stops an auto-resume countdown
     switch (r.action) {
-      case 'stay': win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; menuDo((m) => { m.message = 'Staying paused'; }); break;
+      case 'stay': if (stayed) menuDo(() => {}); break;
       case 'back': goBack(); break;
       case 'up': menuDo((m) => m.move(-1)); break;
       case 'down': menuDo((m) => m.move(1)); break;
@@ -590,13 +591,14 @@ export function startApp(data, win = window, soundPack = null) {
     if (capturing) return;
     const m = activeMenu(), p = framePoint(e), h = m && m.hit(p.x, p.y);
     if (screen instanceof MainMenu) screen.wake();
-    if (h && (h.index !== m.index || (h.part.startsWith('slot') && Number(h.part[4]) !== m.slot))) menuDo((mm) => { mm.select(h.index); if (h.part.startsWith('slot')) mm.slot = Number(h.part[4]); });
+    if (h && (h.index !== m.index || (h.part.startsWith('slot') && Number(h.part[4]) !== m.slot))) { stayPaused(); menuDo((mm) => { mm.select(h.index); if (h.part.startsWith('slot')) mm.slot = Number(h.part[4]); }); }
   }
   function menuClick(e) {
     if (capturing) { cancelCapture(); return; }
     const m = activeMenu(), p = framePoint(e), h = m && m.hit(p.x, p.y);
     if (!h) { if (screen instanceof MainMenu) screen.wake(); return; }
     unlockAudio();
+    stayPaused();
     menuDo((mm) => {
       mm.select(h.index);
       if (h.part === 'left') mm.change(-1);
@@ -607,6 +609,7 @@ export function startApp(data, win = window, soundPack = null) {
   // Gamepad on a menu: D-pad or stick moves, A chooses, B goes back, Start resumes a pause (and chooses
   // on the main menu).
   function menuPad(p) {
+    stayPaused();                                   // any press on a menu stops an auto-resume countdown
     if (capturing) { if (p.back) cancelCapture(); return; }
     if (p.up) menuDo((m) => m.move(-1)); if (p.down) menuDo((m) => m.move(1));
     if (p.left) menuDo((m) => m.change(-1)); if (p.right) menuDo((m) => m.change(1));
@@ -804,10 +807,30 @@ export function startApp(data, win = window, soundPack = null) {
   }
   // Optional auto-resume: only after a pause caused by the window or tab, one second after it is back,
   // and only if nothing else has happened meanwhile; held input is cleared as for a manual resume.
+  // It only ever closes the pause menu itself: never a confirmation, a status screen or a key being
+  // changed. Anything done on a menu during the second (stayPaused) stops it for good.
+  const AUTO_RESUME_NOTE = 'Resuming in one second - Esc stays paused';
+  const onlyPauseMenu = () => stack.length === 1 && (stack[0].menu === pauseMenu || stack[0].menu === shortPause) && !suspendBusy && !capturing;
   function maybeAutoResume() {
-    if (!settings.autoResume || !paused || pausedBy !== 'focus' || resumeTimer || doc.hidden) return;
-    if (top() && top().menu === pauseMenu || top() && top().menu === shortPause) { top().menu.message = 'Resuming in one second - Esc stays paused'; menuLive.textContent = 'Resuming in one second. Escape stays paused.'; draw(); }
-    resumeTimer = win.setTimeout(() => { resumeTimer = null; if (paused && pausedBy === 'focus' && !doc.hidden && doc.hasFocus()) resume(); }, 1000);
+    if (!settings.autoResume || !paused || pausedBy !== 'focus' || resumeTimer || doc.hidden || !onlyPauseMenu()) return;
+    top().menu.message = AUTO_RESUME_NOTE; menuLive.textContent = 'Resuming in one second. Escape stays paused.'; draw();
+    resumeTimer = win.setTimeout(() => {
+      resumeTimer = null;
+      if (!paused || pausedBy !== 'focus') return;
+      if (!onlyPauseMenu()) { stayPaused(true); return; }   // something is open over the pause menu: stay
+      if (!doc.hidden && doc.hasFocus()) resume();          // (focus gone again: the next return tries again)
+    }, 1000);
+  }
+  // The player is using a menu (or Escape during the countdown): the pause is theirs now, so nothing
+  // resumes by itself until the next focus loss; the pause menu says so in place of the countdown note.
+  // True if a countdown was stopped.
+  function stayPaused(force = false) {
+    if (!resumeTimer && !force) { if (paused && pausedBy === 'focus') pausedBy = 'user'; return false; }
+    if (resumeTimer) { win.clearTimeout(resumeTimer); resumeTimer = null; }
+    if (paused && pausedBy === 'focus') pausedBy = 'user';
+    const base = stack[0] && stack[0].menu;
+    if (base && base.message === AUTO_RESUME_NOTE) { base.message = 'Staying paused'; if (base === activeMenu()) menuLive.textContent = 'Staying paused.'; draw(); }
+    return true;
   }
 
   function describe() {
@@ -1060,7 +1083,7 @@ export function startApp(data, win = window, soundPack = null) {
   canvas.addEventListener('wheel', (e) => {
     if (scoresUp()) { e.preventDefault(); if (e.deltaY) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)), Math.sign(e.deltaY)); return; }
     if (screen instanceof MainMenu && screen.demo && !top()) { e.preventDefault(); mainWake(); return; }
-    if (activeMenu()) { e.preventDefault(); if (e.deltaY && !suspendBusy && !capturing) menuDo((m) => m.move(Math.sign(e.deltaY))); return; }
+    if (activeMenu()) { e.preventDefault(); if (e.deltaY && !suspendBusy && !capturing) { stayPaused(); menuDo((m) => m.move(Math.sign(e.deltaY))); } return; }
     if (paused || !screen) return;
     e.preventDefault();
     if (!settings.wheel && screen instanceof Game) return;
@@ -1095,7 +1118,7 @@ export function startApp(data, win = window, soundPack = null) {
       { capturing: false, resumePending: !!resumeTimer, screen: screenKind(), active, bound, reverseKeys: false });
     if (r.prevent) e.preventDefault();
     if (r.route === 'browser' || r.route === 'ignore') return;
-    if (r.route === 'stay-paused') { win.clearTimeout(resumeTimer); resumeTimer = null; pausedBy = 'user'; return; }
+    if (r.route === 'stay-paused') { stayPaused(); return; }
     if (r.route === 'volume') { volumeKey(r.dir); return; }
     if (r.route === 'pause') { pause(e.code === 'Escape' ? 'Escape pressed.' : keyLabel(e.code) + ' pressed.', 'user'); return; }
     if (r.route === 'toggle-renderer') { toggleRenderer(); return; }
@@ -1147,6 +1170,7 @@ export function startApp(data, win = window, soundPack = null) {
     get progress() { return progress; },
     get run() { return run; },
     get pausedBy() { return pausedBy; },
+    get resumePending() { return !!resumeTimer; },
     get suspendBusy() { return suspendBusy; },
     stateHash: () => (screen instanceof Game ? stateHash(screen) : null),
     sealSuspendRecord: sealRecord,                 // browser checks: re-seal a deliberately changed record
