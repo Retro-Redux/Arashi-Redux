@@ -323,7 +323,7 @@ test('M6B main menu: logo sweep, REDUX half a second after ARASHI first appears 
   assert.deepEqual([MENU_IDLE_STEPS, REDUX_DELAY_STEPS], [200, 10], '10 s and 0.5 s at 20.05 steps a second');
   const m = new MainMenu(data, { rngSeed: 5 }), brand = new TitleBrand('outline');
   let t = 0, logoAt = null, sweptAt = null, markAt = null;
-  for (; t < 400 && sweptAt === null; t++) {
+  for (; t < 400 && markAt === null; t++) {
     m.step(); brand.step(m.brandSource);
     if (m.dl.lines.length && logoAt === null) logoAt = t;
     if (m.swept && sweptAt === null) sweptAt = t;
@@ -333,9 +333,10 @@ test('M6B main menu: logo sweep, REDUX half a second after ARASHI first appears 
   assert.equal(m.events[0] === undefined || m.events[0] === 'Blast', true);
   assert.equal(logoAt, 0, 'ARASHI starts to sweep in on the first step');
   assert.ok(sweptAt > 50, 'the original sweep runs as before (' + sweptAt + ' steps)');
-  // Owner direction 2026-12-20: REDUX visibly begins 0.5 s after ARASHI first appears, during the sweep.
-  assert.equal(markAt - logoAt, REDUX_DELAY_STEPS, 'REDUX begins exactly 10 steps (0.5 s) after ARASHI first appears (' + (markAt - logoAt) + ' steps)');
-  assert.ok(markAt < sweptAt, 'the two animations overlap: REDUX is drawing while ARASHI still sweeps');
+  // Owner ruling 2026-12-21 (correcting 2026-12-20): REDUX visibly begins 0.5 s after ARASHI has finished
+  // sweeping in; it never draws while ARASHI is still writing out.
+  assert.equal(markAt - sweptAt, REDUX_DELAY_STEPS, 'REDUX begins exactly 10 steps (0.5 s) after ARASHI is complete (' + (markAt - sweptAt) + ' steps)');
+  assert.ok(markAt > sweptAt, 'no overlap: REDUX only after the sweep');
   let lines = 0; for (let i = 0; i < 30; i++) { m.step(); brand.step(m.brandSource); lines = brand.lines.length; }
   assert.ok(lines > 40 && m.dl.lines.length > 100, 'logo and mark stay up');
   // Idle: the demo starts after 10 s without input; input before that restarts the count.

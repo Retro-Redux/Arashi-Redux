@@ -1008,7 +1008,7 @@ export function startApp(data, win = window, soundPack = null) {
     // the game's first field starts to ride in. Due now or never.
     if (stepped instanceof MainMenu && crackFor !== stepped && brand.lines.length) {
       crackFor = stepped;
-      uiCue('crack', 'auto', true, { sinceLogo: stepped.sinceLogo, step: stepped.stepCount });
+      uiCue('crack', 'auto', true, { sinceSwept: stepped.sinceSwept, sweptAt: stepped.justSwept, step: stepped.stepCount });
     }
     if (stepped === entranceFor) {
       if (fieldRidingIn(stepped)) { entranceFor = null; uiCue('entrance', 'auto', true, { level: stepped.level.lvNumber, fieldDistance: stepped.fieldDistance, frame: stepped.frameCounter }); }
@@ -1259,7 +1259,7 @@ export function startApp(data, win = window, soundPack = null) {
     get storageNote() { return storageNote(); },
     // Evidence (tools/m6b-capture.mjs): the current screen drawn into another canvas as a given look.
     drawTo: (canvas, look, menus = true) => { drawOn(canvas.getContext('2d'), { look, menus }); },
-    get mainMenu() { return screen instanceof MainMenu ? { resumeId: (() => { try { return mainRowsText && mainMenu.rows.some((r) => r.id === 'resume') ? JSON.parse(mainRowsText).id : null; } catch { return null; } })(), demo: !!screen.demo, view: screen.view, table: scoreBoard && scoreBoard.table, first: scoreBoard && scoreBoard.first, row: mainMenu.row.id, rows: mainMenu.rows.map((r) => r.id), value: mainMenu.valueOf(mainMenu.row), message: mainMenu.message, idle: screen.idle, redux: !!screen.brandSource, sinceLogo: screen.sinceLogo } : null; },
+    get mainMenu() { return screen instanceof MainMenu ? { resumeId: (() => { try { return mainRowsText && mainMenu.rows.some((r) => r.id === 'resume') ? JSON.parse(mainRowsText).id : null; } catch { return null; } })(), demo: !!screen.demo, view: screen.view, table: scoreBoard && scoreBoard.table, first: scoreBoard && scoreBoard.first, row: mainMenu.row.id, rows: mainMenu.rows.map((r) => r.id), value: mainMenu.valueOf(mainMenu.row), message: mainMenu.message, idle: screen.idle, redux: !!screen.brandSource, sinceLogo: screen.sinceLogo, sinceSwept: screen.sinceSwept } : null; },
     // The pause menu (open: a paused screen with it at the bottom of the stack).
     get menu() { const m = stack[0] && (stack[0].menu === pauseMenu || stack[0].menu === shortPause) ? stack[0].menu : pauseMenu; return { open: paused && !!stack[0] && stack[0].menu === m, row: m.row.id, message: m.message, rows: m.rows.map((r) => r.id), value: m.valueOf(m.row) }; },
     // Every menu: the stack (bottom first) and the one that takes input.

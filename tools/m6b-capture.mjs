@@ -252,10 +252,10 @@ async function settingsShots(dir) {
   await page.goto(page0);
   await page.waitForFunction(() => !!window.__arashi);
   if (await page.evaluate(() => !!window.__arashi.gate)) { await page.keyboard.press('Space'); await page.waitForFunction(() => !window.__arashi.gate); }   // M6C start prompt
-  // REDUX begins half a second after ARASHI first appears, while ARASHI is still sweeping in.
-  await page.waitForFunction(() => { const m = window.__arashi.mainMenu; return m && m.redux && m.sinceLogo >= 14; }, null, { timeout: 10000, polling: 10 });
+  // REDUX begins half a second after ARASHI has finished sweeping in (owner ruling 2026-12-21).
+  await page.waitForFunction(() => { const m = window.__arashi.mainMenu; return m && m.redux && m.sinceSwept >= 14; }, null, { timeout: 30000, polling: 10 });
   await page.locator('#screen').screenshot({ path: `${d}/main-menu-redux-begins.png` });
-  console.log('REDUX begins:', JSON.stringify(await page.evaluate(() => ({ sinceLogo: window.__arashi.mainMenu.sinceLogo, swept: window.__arashi.screen.swept }))));
+  console.log('REDUX begins:', JSON.stringify(await page.evaluate(() => ({ sinceSwept: window.__arashi.mainMenu.sinceSwept, swept: window.__arashi.screen.swept }))));
   await page.waitForFunction(() => window.__arashi.screen.swept && window.__arashi.brand.lines.length > 40, null, { timeout: 30000 });
   await page.waitForTimeout(1000);
   await shot('main-menu');

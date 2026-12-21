@@ -411,7 +411,14 @@ const shell = () => page.evaluate(() => { const a = window.__arashi, s = a.scree
 const waitShell = async (fn, what, ms = 30000) => { const t = Date.now(); for (;;) { const v = await shell(); if (fn(v)) return v; if (Date.now() - t > ms) assert.fail('timed out waiting for ' + what + ': ' + JSON.stringify(v)); await page.waitForTimeout(40); } };
 // The start prompt (M6C): opening with sound locked shows CLICK OR PRESS ANY KEY; Space gets past it.
 const passGate = async (pg = page) => { if (await pg.evaluate(() => !!(window.__arashi && window.__arashi.gate))) { await pg.keyboard.press('Space'); await pg.waitForFunction(() => !window.__arashi.gate); } };
-const gotoPlain = async (pass = true) => { await page.goto(plain); await page.waitForFunction(() => window.__arashi && window.__arashi.mode === 'MainMenu'); if (pass) await passGate(); };
+// Playwright 1.45's WebKit 17.4 has, deep into this long run, now and then never reported 'load' for this
+// file:// page (2 of 6 runs on 2026-12-21; not reproduced on its own: 6 of 6 reloads after a game in 50-135
+// ms). One retry, counted and printed in the result line so it is never hidden.
+let navRetries = 0;
+const gotoPlain = async (pass = true) => {
+  try { await page.goto(plain); } catch (e) { if (e.name !== 'TimeoutError') throw e; navRetries++; await page.goto(plain); }
+  await page.waitForFunction(() => window.__arashi && window.__arashi.mode === 'MainMenu'); if (pass) await passGate();
+};
 // The main menu's rows, at fixed places (from y 336 in the 640 x 480 frame, 24 apart): for clicks while a
 // demo plays (no menu then).
 const mainPoint = (index) => page.evaluate((index) => {
@@ -446,15 +453,15 @@ ok(await page.evaluate(() => window.__arashi.gate), 'a modifier key alone does n
 { const b = await page.locator('#screen').boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }   // a click on the playfield passes it
 await page.waitForFunction(() => !window.__arashi.gate);
 ok(await page.evaluate(() => ['starting', 'running'].includes(window.__arashi.audio.state) && window.__arashi.mainMenu.row === 'start'), 'a click passes the prompt and starts the sound; it chooses nothing');
-// REDUX begins half a second after ARASHI first appears, while ARASHI still sweeps (owner direction).
+// REDUX begins half a second after ARASHI has finished sweeping in (owner ruling 2026-12-21), never during it.
 const markSeen = await page.evaluate(() => new Promise((resolve) => {
-  const t0 = performance.now();
-  const poll = () => { const a = window.__arashi, s = a && a.screen; if (s && a.brand.lines.length) resolve({ since: s.sinceLogo, swept: s.swept, ms: performance.now() - t0 }); else setTimeout(poll, 5); };
+  const t0 = performance.now(), seen = { drewDuringSweep: false };
+  const poll = () => { const a = window.__arashi, s = a && a.screen; if (s && !s.swept && a.brand.lines.length) seen.drewDuringSweep = true; if (s && a.brand.lines.length) resolve({ ...seen, since: s.sinceSwept, swept: s.swept, ms: performance.now() - t0 }); else setTimeout(poll, 5); };
   poll();
 }));
-ok(markSeen.since >= 10 && markSeen.since <= 12 && !markSeen.swept && markSeen.ms > 300 && markSeen.ms < 2000, 'REDUX begins 10 steps (0.5 s) after ARASHI first appears, during the sweep (' + JSON.stringify(markSeen) + ')');
+ok(markSeen.since >= 10 && markSeen.since <= 12 && markSeen.swept && !markSeen.drewDuringSweep && markSeen.ms > 3000 && markSeen.ms < 15000, 'REDUX begins 10 steps (0.5 s) after ARASHI is complete, not during the sweep (' + JSON.stringify(markSeen) + ')');
 await page.waitForTimeout(300);
-await shot('19-main-menu-overlap');
+await shot('19-main-menu-redux');
 await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
 await spy();
 ok(await page.evaluate(() => { const m = window.__arashi.mainMenu; return m.row === 'start' && m.rows.join() === 'start,mode,scores,settings' && !m.demo; }), 'main menu: Start game, Mode, High scores, Settings (no suspended run stored)');
@@ -629,7 +636,7 @@ await page.keyboard.press('Enter');                                     // the g
 await page.waitForFunction(() => window.__arashi.audio.uiTrace.some((x) => x.cue === 'crack'));
 u = await ui();
 ok(u.length === 1 && u[0].cue === 'crack' && u[0].result === 'played' && (await menus()).active.row === 'start', 'M6C: after the prompt, the crack plays as REDUX first appears (the prompt\'s key chose nothing): ' + said(u));
-ok(u[0].note.sinceLogo === 10 && u[0].note.step === 11, 'M6C: on the step REDUX first draws, 10 steps after ARASHI (' + JSON.stringify(u[0].note) + ')');
+ok(u[0].note.sinceSwept === 10 && u[0].note.step === u[0].note.sweptAt + 10, 'M6C: on the step REDUX first draws, 10 steps after ARASHI is complete (' + JSON.stringify(u[0].note) + ')');
 const gamePlayed0 = (await audio()).played;
 await page.keyboard.press('ArrowDown');
 u = await uiFrom(1);
@@ -705,7 +712,10 @@ ok(u.length > hoverPlayed && hoverPlayed >= 1 && u.every((x) => x.via === 'hover
 n0 = (await ui()).length;
 for (let i = 0; i < 8; i++) await page.mouse.wheel(0, i % 2 ? -100 : 100);
 u = await uiFrom(n0);
-ok(played(u, 'move').length <= 3 && u.every((x) => x.via === 'wheel'), `M6C: a wheel spin: ${played(u, 'move').length} of ${u.length} ticked`);
+{
+  const span = u.length ? u.at(-1).t - u[0].t : 0, allowed = Math.floor(span / 0.12) + 1, n = played(u, 'move').length;   // at most one tick per 0.12 s
+  ok(n >= 1 && n <= allowed && n < u.length && u.every((x) => x.via === 'wheel'), `M6C: a wheel spin: ${n} of ${u.length} ticked over ${span.toFixed(2)} s (at most ${allowed})`);
+}
 ok((await audio()).played === gamePlayed0, 'M6C: menu sounds never count as game sounds (played ' + gamePlayed0 + ')');
 // A game: confirm by click; pause during the intro; a disabled row; the entrance sound waits for the field.
 await page.mouse.move(top0.x, top0.y - 60);
@@ -750,11 +760,11 @@ ok(played(u, 'confirm').length >= 2, 'M6C: Restart and Yes each confirm: ' + sai
 // Back on the main menu with sound running: the crack plays on REDUX's first step, once.
 n0 = (await ui()).length;
 await endGame();
-await page.waitForFunction(() => window.__arashi.mainMenu && window.__arashi.mainMenu.redux);
+await page.waitForFunction((n) => window.__arashi.audio.uiTrace.slice(n).some((x) => x.cue === 'crack'), n0, { timeout: 30000 });
 await page.waitForTimeout(300);
 u = await uiFrom(n0);
 const cracks = u.filter((x) => x.cue === 'crack');
-ok(cracks.length === 1 && cracks[0].note.sinceLogo === 10, 'M6C: back on the main menu: one crack as REDUX first appears: ' + said(cracks) + ' ' + JSON.stringify(cracks[0] && cracks[0].note));
+ok(cracks.length === 1 && cracks[0].note.sinceSwept === 10, 'M6C: back on the main menu: one crack as REDUX first appears: ' + said(cracks) + ' ' + JSON.stringify(cracks[0] && cracks[0].note));
 ok(cracks[0].result === 'played' || /^missed \(/.test(cracks[0].result), 'M6C: crack: ' + cracks[0].result);
 n0 = (await ui()).length;
 await choose('settings'); await page.keyboard.press('Escape');
@@ -773,7 +783,7 @@ if (shots) writeFileSync(`${shots}/${engine}-ui-sound-trace.txt`, (await ui()).m
 // backdrops, reduced flashing; presets; reduced motion; the backing-store cap. ----
 await gotoPlain();
 ok(await page.evaluate(() => { const st = window.__arashi.settings; return st.renderer === 'classic' && st.appearance === 'A' && st.reduxBackground === 'black' && st.background === 'dynamic' && st.explicit.length === 0; }), 'approved defaults: Classic, Dynamic; Redux Spectral on black when switched');
-await page.waitForFunction(() => window.__arashi.screen.swept, null, { timeout: 30000 });
+await page.waitForFunction(() => window.__arashi.screen.swept && window.__arashi.brand.lines.length > 0, null, { timeout: 30000 });
 ok(await page.evaluate(() => window.__arashi.brand.kind === 'outline' && window.__arashi.brand.lines.length > 0), 'the Arashi Redux mark (title B) is on the main menu, with the Classic renderer');
 await page.waitForTimeout(2000);
 ok(await page.evaluate(() => window.__arashi.brand.lines.length > 40 && window.__arashi.screen.dl.lines.length > 100), 'the logo and the mark stay on the main menu');
@@ -1808,5 +1818,5 @@ ok(foreign.length === 0, 'no requests beyond the page itself (' + requests.lengt
 
 const version = browser.version();
 await browser.close();
-console.log(`${engine} ${version}: ${checks} checks passed; mouse steering ${mouseSteering}; Web Locks ${locks ? 'available' : 'not available'}; auto-resume ${autoResumed ? 'resumed' : 'not exercised (page without focus headless)'}; audio clock ${audioClockRuns ? 'running' : 'not running'}; pointer capture ${capture ? 'granted' : 'not granted in this automation run (drag mode exercised)'}; console problems: ${problems.length ? problems.join(' | ') : 'none'}`);
+console.log(`${engine} ${version}: ${checks} checks passed; mouse steering ${mouseSteering}; Web Locks ${locks ? 'available' : 'not available'}; auto-resume ${autoResumed ? 'resumed' : 'not exercised (page without focus headless)'}; navigation retries ${navRetries}; audio clock ${audioClockRuns ? 'running' : 'not running'}; pointer capture ${capture ? 'granted' : 'not granted in this automation run (drag mode exercised)'}; console problems: ${problems.length ? problems.join(' | ') : 'none'}`);
 if (problems.length) process.exit(1);

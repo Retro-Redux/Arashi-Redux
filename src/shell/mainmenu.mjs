@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The main menu (M6B, owner direction 2026-12-19): the game opens here instead of the original's
 // start-up options dialog and title loop. The original ARASHI logo sweeps in (logo.mjs, as on the
-// title) and stays. The Redux mark starts to appear half a second after ARASHI first appears (owner
-// direction 2026-12-20: not after the sweep has finished; the two animations overlap). The menu rows
+// title) and stays. The Redux mark starts to appear half a second after ARASHI has finished sweeping
+// in (owner ruling 2026-12-21, correcting the 2026-12-20 overlap: REDUX never draws while ARASHI is
+// still writing out). The menu rows
 // are drawn below it by the page (shell/pausemenu.mjs layout); the settings menus and High Scores
 // replace the logo while they are up (views 'settings' and 'scores').
 // Sound (M6C): no Blast as the sweep starts any more; the page plays a short lightning crack on the
@@ -24,7 +25,7 @@ import { brandSegments } from './brand.mjs';
 import { parseCall } from '../audio/sounds.mjs';
 
 export const MENU_IDLE_STEPS = 200;              // 10 s at the title's 20.05 steps a second
-export const REDUX_DELAY_STEPS = 10;             // 0.5 s (20.05 steps a second) after ARASHI first appears
+export const REDUX_DELAY_STEPS = 10;             // 0.5 s (20.05 steps a second) after ARASHI has finished appearing
 export const LOGO_LIFT = 90;                     // the logo and mark sit higher, the rows below them
 const LOGO_SOLID = 2;                            // LogoSweep segment state
 
@@ -45,10 +46,11 @@ export class MainMenu {
     this.brandLogo = { direction: HORIZONTAL, segs: this.logo.segs.map((s) => ({ x: s.x, y: s.y - LOGO_LIFT, sx: s.sx, sy: s.sy, state: LOGO_SOLID })) };
     // The mark (TitleBrand 'outline') reveals itself left to right across the whole logo's width, and REDUX
     // sits at the logo's right, so its first stroke shows `markLead` steps after the mark starts. The
-    // mark is started that much earlier, so REDUX is visible exactly REDUX_DELAY_STEPS after ARASHI.
+    // mark is started that much earlier, so REDUX is visible exactly REDUX_DELAY_STEPS after ARASHI is complete.
     this.markLead = markLead(this.brandLogo.segs);
     this.swept = false;
     this.sinceLogo = -1;                         // steps since the logo was first drawn (-1: not yet)
+    this.sinceSwept = -1;                        // steps since the logo was complete: the sweep's end, or the menu's return (-1: not yet)
     this.idle = 0;
     this.demo = null;
     this.demoId = null;
@@ -64,12 +66,12 @@ export class MainMenu {
   stepTicks() { return 3; }
   staticScene() { return this.demo ? this.demo.staticScene() : { lines: [], texts: [], numbers: [] }; }
   // For TitleBrand.step(): the logo once the mark is due, else nothing (no mark).
-  get brandSource() { return !this.demo && this.view === 'menu' && this.sinceLogo >= REDUX_DELAY_STEPS - this.markLead ? { logo: this.brandLogo } : null; }
+  get brandSource() { return !this.demo && this.view === 'menu' && this.sinceSwept >= REDUX_DELAY_STEPS - this.markLead ? { logo: this.brandLogo } : null; }
   // High Scores or the settings, and back. Back on the menu, the logo is there at once, the mark half a
   // second later, the idle count from zero.
   showScores() { this.view = 'scores'; this.idle = 0; this.dlist.clear(); }
   showSettings() { this.view = 'settings'; this.idle = 0; this.dlist.clear(); }
-  showMenu() { this.view = 'menu'; this.idle = 0; this.sinceLogo = this.swept ? 0 : this.sinceLogo; }
+  showMenu() { this.view = 'menu'; this.idle = 0; this.sinceLogo = this.swept ? 0 : this.sinceLogo; this.sinceSwept = this.swept ? 0 : this.sinceSwept; }
 
   // Any player input on the menu: the idle count starts again.
   wake() { this.idle = 0; }
@@ -101,6 +103,7 @@ export class MainMenu {
       this.dlist.color = 0;
       for (const [x1, y1, x2, y2] of this.final) this.dlist.line(x1, y1, x2, y2);
       if (this.sinceLogo >= 0 && this.justSwept !== this.stepCount) this.sinceLogo++;
+      this.sinceSwept = this.justSwept === this.stepCount ? 0 : this.sinceSwept + 1;   // 0 on the step the sweep completes
       if (!counting) this.idle = 0;
       else if (++this.idle >= MENU_IDLE_STEPS) this.startDemo();
     }
@@ -120,6 +123,7 @@ export class MainMenu {
     this.demo = null;
     this.idle = 0;
     this.sinceLogo = this.swept ? 0 : this.sinceLogo;
+    this.sinceSwept = this.swept ? 0 : this.sinceSwept;
     this.dlist.clear();
   }
 
