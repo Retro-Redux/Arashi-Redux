@@ -10,9 +10,12 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:#000;color:var(--ink);font:15px/1.45 ui-monospace,Menlo,Consolas,monospace}
 body{display:flex;flex-direction:column;align-items:center}
-#stage{position:relative;width:min(100vw,calc((100vh - 2.5rem) * 4 / 3));aspect-ratio:4/3;max-height:calc(100vh - 2.5rem)}
+/* A margin round the picture (owner 2026-12-21): the original draws its score, level number, score to
+   beat and counters flush with the screen's edges. The canvas is the stage less this margin. */
+#stage{position:relative;--margin:clamp(6px,2.2vmin,22px);padding:var(--margin);width:min(100vw,calc((100vh - 2.5rem) * 4 / 3));aspect-ratio:4/3;max-height:calc(100vh - 2.5rem)}
 canvas{display:block;width:100%;height:100%;background:#000;outline:none;touch-action:none;cursor:crosshair}
-canvas:focus-visible{outline:2px solid #8bd5ff;outline-offset:-2px}
+/* The focus ring goes round the stage, so the margin stays inside it. */
+#stage:has(> canvas:focus-visible){outline:2px solid #8bd5ff;outline-offset:-2px}
 footer{width:min(100vw,60rem);padding:.4rem .75rem;font-size:.8rem;color:var(--dim);display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap;align-items:baseline}
 footer button{font:inherit;font-size:.8rem;color:#8bd5ff;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 footer button:focus-visible{outline:2px solid #8bd5ff;outline-offset:2px}
@@ -6950,9 +6953,9 @@ function centred(text, scale) { return Math.max(4, 320 - (text.length * (scale *
 // SPDX-License-Identifier: GPL-2.0-only
 // The main menu (M6B, owner direction 2026-12-19): the game opens here instead of the original's
 // start-up options dialog and title loop. The original ARASHI logo sweeps in (logo.mjs, as on the
-// title) and stays. The Redux mark starts to appear half a second after ARASHI has finished sweeping
-// in (owner ruling 2026-12-21, correcting the 2026-12-20 overlap: REDUX never draws while ARASHI is
-// still writing out). The menu rows
+// title) and stays. The Redux mark starts to appear on the step ARASHI has finished sweeping in (owner
+// rulings 2026-12-21: never while ARASHI is still writing out, and then at once, no half-second wait).
+// The menu rows
 // are drawn below it by the page (shell/pausemenu.mjs layout); the settings menus and High Scores
 // replace the logo while they are up (views 'settings' and 'scores').
 // Sound (M6C): no Blast as the sweep starts any more; the page plays a short lightning crack on the
@@ -6974,7 +6977,7 @@ function centred(text, scale) { return Math.max(4, 320 - (text.length * (scale *
 
 
 const MENU_IDLE_STEPS = 200;              // 10 s at the title's 20.05 steps a second
-const REDUX_DELAY_STEPS = 10;             // 0.5 s (20.05 steps a second) after ARASHI has finished appearing
+const REDUX_DELAY_STEPS = 0;              // REDUX shows on the step ARASHI is complete (owner 2026-12-21: no wait)
 const LOGO_LIFT = 90;                     // the logo and mark sit higher, the rows below them
 const LOGO_SOLID = 2;                            // LogoSweep segment state
 
@@ -6994,8 +6997,9 @@ class MainMenu {
     // What the title mark (brand.mjs TitleBrand) measures: the lifted logo, every segment lit.
     this.brandLogo = { direction: HORIZONTAL, segs: this.logo.segs.map((s) => ({ x: s.x, y: s.y - LOGO_LIFT, sx: s.sx, sy: s.sy, state: LOGO_SOLID })) };
     // The mark (TitleBrand 'outline') reveals itself left to right across the whole logo's width, and REDUX
-    // sits at the logo's right, so its first stroke shows `markLead` steps after the mark starts. The
-    // mark is started that much earlier, so REDUX is visible exactly REDUX_DELAY_STEPS after ARASHI is complete.
+    // sits at the logo's right, so its first stroke shows `markLead` steps after the mark starts. Those
+    // steps draw nothing; stepMark takes them at once when the mark starts, so REDUX is visible exactly
+    // REDUX_DELAY_STEPS after ARASHI is complete.
     this.markLead = markLead(this.brandLogo.segs);
     this.swept = false;
     this.sinceLogo = -1;                         // steps since the logo was first drawn (-1: not yet)
@@ -7015,9 +7019,16 @@ class MainMenu {
   stepTicks() { return 3; }
   staticScene() { return this.demo ? this.demo.staticScene() : { lines: [], texts: [], numbers: [] }; }
   // For TitleBrand.step(): the logo once the mark is due, else nothing (no mark).
-  get brandSource() { return !this.demo && this.view === 'menu' && this.sinceSwept >= REDUX_DELAY_STEPS - this.markLead ? { logo: this.brandLogo } : null; }
-  // High Scores or the settings, and back. Back on the menu, the logo is there at once, the mark half a
-  // second later, the idle count from zero.
+  get brandSource() { return !this.demo && this.view === 'menu' && this.sinceSwept >= REDUX_DELAY_STEPS ? { logo: this.brandLogo } : null; }
+  // The page's mark (brand.mjs TitleBrand), after each step of this menu. The mark's first markLead steps
+  // draw nothing and use no random numbers; they are taken together on the step it starts.
+  stepMark(brand) {
+    const source = this.brandSource;
+    if (source && brand.age < 0) for (let k = 0; k < this.markLead; k++) brand.step(source);
+    brand.step(source);
+  }
+  // High Scores or the settings, and back. Back on the menu, the logo and the mark are there at once
+  // (the mark sizzles in again), the idle count from zero.
   showScores() { this.view = 'scores'; this.idle = 0; this.dlist.clear(); }
   showSettings() { this.view = 'settings'; this.idle = 0; this.dlist.clear(); }
   showMenu() { this.view = 'menu'; this.idle = 0; this.sinceLogo = this.swept ? 0 : this.sinceLogo; this.sinceSwept = this.swept ? 0 : this.sinceSwept; }
@@ -7067,7 +7078,7 @@ class MainMenu {
     this.hitBlast();
   }
 
-  // Back to the menu: the logo at once, the mark half a second later, the idle count from zero.
+  // Back to the menu: the logo and the mark at once, the idle count from zero.
   stopDemo() {
     this.demo = null;
     this.idle = 0;
@@ -9642,10 +9653,30 @@ function pairRecords(base, other, { dir = 1, player = false } = {}) {
     assign(lc, bi.length, oi.length).forEach((y, x) => { if (y >= 0) lines[bi[x]] = oi[y]; });
   }
 
-  // Static lines: a field line stays put; a spike keeps its far end, so it pairs by that end.
-  const bt = base.statics, ot = other.statics, statics = new Int32Array(bt.length / 5).fill(-1), far = new Map();
-  for (let j = 0; j < ot.length; j += 5) far.set(ot[j + 2] + ',' + ot[j + 3] + ',' + ot[j + 4], j / 5);
-  for (let i = 0; i < bt.length; i += 5) { const j = far.get(bt[i + 2] + ',' + bt[i + 3] + ',' + bt[i + 4]); if (j !== undefined) statics[i / 5] = j; }
+  // Static lines: a line drawn again exactly (the field, the spare ships) stays put. Of the rest, a spike
+  // keeps its far end while its top moves, so it pairs by that end and its colour, each partner once.
+  // (Matching every line by its far end alone paired lane borders with far-rim edges that end at the same
+  // corner, and drew the lanes as stubs in Classic.)
+  const bt = base.statics, ot = other.statics, statics = new Int32Array(bt.length / 5).fill(-1);
+  const whole = (l, i) => l[i] + ',' + l[i + 1] + ',' + l[i + 2] + ',' + l[i + 3] + ',' + l[i + 4];
+  const farKey = (l, i) => l[i + 2] + ',' + l[i + 3] + ',' + l[i + 4];
+  const avail = new Map(), kept = new Map(), far = new Map();
+  for (let j = 0; j < ot.length; j += 5) { const k = whole(ot, j); avail.set(k, (avail.get(k) || 0) + 1); }
+  const moved = [];
+  for (let i = 0; i < bt.length; i += 5) {
+    const k = whole(bt, i), n = avail.get(k) || 0;
+    if (n) { avail.set(k, n - 1); kept.set(k, (kept.get(k) || 0) + 1); } else moved.push(i);
+  }
+  if (moved.length) {
+    for (let j = 0; j < ot.length; j += 5) {
+      const k = whole(ot, j), n = kept.get(k) || 0;
+      if (n) { kept.set(k, n - 1); continue; }   // the other step's copy of a line that stays
+      const f = farKey(ot, j);
+      if (!far.has(f)) far.set(f, []);
+      far.get(f).push(j / 5);
+    }
+    for (const i of moved) { const list = far.get(farKey(bt, i)); if (list && list.length) statics[i / 5] = list.shift(); }
+  }
 
   return { lines, spots, actors, statics, field, shift };
 }
@@ -10937,8 +10968,11 @@ function startApp(data, win = window, soundPack = null) {
     const { result, ids, grid } = watched ? presenter.identity.step(watched, () => display.track(stepped, stepOne)) : { result: display.track(stepped, stepOne), ids: null, grid: null };
     if (watched && watched.frameCounter !== frameBefore) presenter.stepped(watched, display.studyTrace, ids, grid);
     if (stepped instanceof TitleSequence) brand.step(stepped.demo ? null : stepped);
-    else if (stepped instanceof MainMenu) brand.step(stepped.brandSource);
-    audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this
+    else if (stepped instanceof MainMenu) stepped.stepMark(brand);
+    // After the step; the game never sees this. The level select's own sound (the original plays PhazerIn,
+    // the shot, as a level is chosen) is not played (owner ruling 2026-12-21): the game's entrance starts
+    // in silence until the M6C entrance sound. The level select still makes the call (shell unchanged).
+    audio.handle(stepped instanceof LevelSelect ? [] : stepped.sounds, audioClock);
     audioClock += ticks / 60.15;
     // M6C: the lightning crack on the step REDUX first draws on this main menu (once: not again when
     // the mark returns after the settings, High Scores or a demo), and one entrance sound on the step

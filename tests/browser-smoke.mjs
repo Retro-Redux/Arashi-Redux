@@ -453,13 +453,13 @@ ok(await page.evaluate(() => window.__arashi.gate), 'a modifier key alone does n
 { const b = await page.locator('#screen').boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }   // a click on the playfield passes it
 await page.waitForFunction(() => !window.__arashi.gate);
 ok(await page.evaluate(() => ['starting', 'running'].includes(window.__arashi.audio.state) && window.__arashi.mainMenu.row === 'start'), 'a click passes the prompt and starts the sound; it chooses nothing');
-// REDUX begins half a second after ARASHI has finished sweeping in (owner ruling 2026-12-21), never during it.
+// REDUX begins as soon as ARASHI has finished sweeping in (owner rulings 2026-12-21: never during it, no wait).
 const markSeen = await page.evaluate(() => new Promise((resolve) => {
   const t0 = performance.now(), seen = { drewDuringSweep: false };
   const poll = () => { const a = window.__arashi, s = a && a.screen; if (s && !s.swept && a.brand.lines.length) seen.drewDuringSweep = true; if (s && a.brand.lines.length) resolve({ ...seen, since: s.sinceSwept, swept: s.swept, ms: performance.now() - t0 }); else setTimeout(poll, 5); };
   poll();
 }));
-ok(markSeen.since >= 10 && markSeen.since <= 12 && markSeen.swept && !markSeen.drewDuringSweep && markSeen.ms > 3000 && markSeen.ms < 15000, 'REDUX begins 10 steps (0.5 s) after ARASHI is complete, not during the sweep (' + JSON.stringify(markSeen) + ')');
+ok(markSeen.since >= 0 && markSeen.since <= 2 && markSeen.swept && !markSeen.drewDuringSweep && markSeen.ms > 2500 && markSeen.ms < 15000, 'REDUX begins as ARASHI is complete, not during the sweep and without a wait (' + JSON.stringify(markSeen) + ')');
 await page.waitForTimeout(300);
 await shot('19-main-menu-redux');
 await page.waitForFunction(() => window.__arashi.mode === 'MainMenu');
@@ -593,11 +593,14 @@ ok(await page.evaluate(() => { const b = window.__arashi.audio.buffers.get('Blas
 await toMain();
 await clickStart();
 await waitShell((x) => x.kind === 'LevelSelect', 'level select');
+const chosenBefore = await page.evaluate(() => { const t = window.__arashi.audio.trace; return t.length ? t.at(-1).t : -1; });   // the trace keeps the last 400: by time, not index
 await page.keyboard.press('Space');
 await waitShell((x) => x.phase === 'play', 'game');
 au = await audio();
-const chosen = au.trace.filter((l) => /^[AB]0 PhazerIn/.test(l));
-ok(chosen.length >= 2 && chosen.at(-2).startsWith('A0') && chosen.at(-1).startsWith('B0'), 'level chosen: PlayA and PlayB(PhazerIn, 0): ' + chosen.slice(-2).join(' | '));
+// Owner ruling 2026-12-21: the level select's PhazerIn (the shot's sound) is no longer played as a level is
+// chosen; the game's first sounds are its own.
+const chosen = await page.evaluate((t0) => window.__arashi.audio.trace.filter((x) => x.t > t0 && /^[AB]0 PhazerIn/.test(x.call)).map((x) => x.call), chosenBefore);
+ok(chosen.length === 0, 'level chosen: no PhazerIn (the shot sound) from the level select: ' + (chosen.join(' | ') || 'none'));
 await page.keyboard.down('Space'); await page.waitForTimeout(400); await page.keyboard.up('Space');
 au = await audio();
 ok(au.trace.some((l) => l.startsWith('A2 PhazerIn')), 'shots call PlayA(PhazerIn, 2)');
@@ -636,7 +639,7 @@ await page.keyboard.press('Enter');                                     // the g
 await page.waitForFunction(() => window.__arashi.audio.uiTrace.some((x) => x.cue === 'crack'));
 u = await ui();
 ok(u.length === 1 && u[0].cue === 'crack' && u[0].result === 'played' && (await menus()).active.row === 'start', 'M6C: after the prompt, the crack plays as REDUX first appears (the prompt\'s key chose nothing): ' + said(u));
-ok(u[0].note.sinceSwept === 10 && u[0].note.step === u[0].note.sweptAt + 10, 'M6C: on the step REDUX first draws, 10 steps after ARASHI is complete (' + JSON.stringify(u[0].note) + ')');
+ok(u[0].note.sinceSwept === 0 && u[0].note.step === u[0].note.sweptAt, 'M6C: on the step REDUX first draws, the step ARASHI is complete (' + JSON.stringify(u[0].note) + ')');
 const gamePlayed0 = (await audio()).played;
 await page.keyboard.press('ArrowDown');
 u = await uiFrom(1);
@@ -764,7 +767,7 @@ await page.waitForFunction((n) => window.__arashi.audio.uiTrace.slice(n).some((x
 await page.waitForTimeout(300);
 u = await uiFrom(n0);
 const cracks = u.filter((x) => x.cue === 'crack');
-ok(cracks.length === 1 && cracks[0].note.sinceSwept === 10, 'M6C: back on the main menu: one crack as REDUX first appears: ' + said(cracks) + ' ' + JSON.stringify(cracks[0] && cracks[0].note));
+ok(cracks.length === 1 && cracks[0].note.sinceSwept <= 1, 'M6C: back on the main menu: one crack as REDUX first appears: ' + said(cracks) + ' ' + JSON.stringify(cracks[0] && cracks[0].note));
 ok(cracks[0].result === 'played' || /^missed \(/.test(cracks[0].result), 'M6C: crack: ' + cracks[0].result);
 n0 = (await ui()).length;
 await choose('settings'); await page.keyboard.press('Escape');

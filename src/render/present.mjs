@@ -410,10 +410,30 @@ export function pairRecords(base, other, { dir = 1, player = false } = {}) {
     assign(lc, bi.length, oi.length).forEach((y, x) => { if (y >= 0) lines[bi[x]] = oi[y]; });
   }
 
-  // Static lines: a field line stays put; a spike keeps its far end, so it pairs by that end.
-  const bt = base.statics, ot = other.statics, statics = new Int32Array(bt.length / 5).fill(-1), far = new Map();
-  for (let j = 0; j < ot.length; j += 5) far.set(ot[j + 2] + ',' + ot[j + 3] + ',' + ot[j + 4], j / 5);
-  for (let i = 0; i < bt.length; i += 5) { const j = far.get(bt[i + 2] + ',' + bt[i + 3] + ',' + bt[i + 4]); if (j !== undefined) statics[i / 5] = j; }
+  // Static lines: a line drawn again exactly (the field, the spare ships) stays put. Of the rest, a spike
+  // keeps its far end while its top moves, so it pairs by that end and its colour, each partner once.
+  // (Matching every line by its far end alone paired lane borders with far-rim edges that end at the same
+  // corner, and drew the lanes as stubs in Classic.)
+  const bt = base.statics, ot = other.statics, statics = new Int32Array(bt.length / 5).fill(-1);
+  const whole = (l, i) => l[i] + ',' + l[i + 1] + ',' + l[i + 2] + ',' + l[i + 3] + ',' + l[i + 4];
+  const farKey = (l, i) => l[i + 2] + ',' + l[i + 3] + ',' + l[i + 4];
+  const avail = new Map(), kept = new Map(), far = new Map();
+  for (let j = 0; j < ot.length; j += 5) { const k = whole(ot, j); avail.set(k, (avail.get(k) || 0) + 1); }
+  const moved = [];
+  for (let i = 0; i < bt.length; i += 5) {
+    const k = whole(bt, i), n = avail.get(k) || 0;
+    if (n) { avail.set(k, n - 1); kept.set(k, (kept.get(k) || 0) + 1); } else moved.push(i);
+  }
+  if (moved.length) {
+    for (let j = 0; j < ot.length; j += 5) {
+      const k = whole(ot, j), n = kept.get(k) || 0;
+      if (n) { kept.set(k, n - 1); continue; }   // the other step's copy of a line that stays
+      const f = farKey(ot, j);
+      if (!far.has(f)) far.set(f, []);
+      far.get(f).push(j / 5);
+    }
+    for (const i of moved) { const list = far.get(farKey(bt, i)); if (list && list.length) statics[i / 5] = list.shift(); }
+  }
 
   return { lines, spots, actors, statics, field, shift };
 }

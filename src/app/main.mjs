@@ -1051,8 +1051,11 @@ export function startApp(data, win = window, soundPack = null) {
     const { result, ids, grid } = watched ? presenter.identity.step(watched, () => display.track(stepped, stepOne)) : { result: display.track(stepped, stepOne), ids: null, grid: null };
     if (watched && watched.frameCounter !== frameBefore) presenter.stepped(watched, display.studyTrace, ids, grid);
     if (stepped instanceof TitleSequence) brand.step(stepped.demo ? null : stepped);
-    else if (stepped instanceof MainMenu) brand.step(stepped.brandSource);
-    audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this
+    else if (stepped instanceof MainMenu) stepped.stepMark(brand);
+    // After the step; the game never sees this. The level select's own sound (the original plays PhazerIn,
+    // the shot, as a level is chosen) is not played (owner ruling 2026-12-21): the game's entrance starts
+    // in silence until the M6C entrance sound. The level select still makes the call (shell unchanged).
+    audio.handle(stepped instanceof LevelSelect ? [] : stepped.sounds, audioClock);
     audioClock += ticks / 60.15;
     // M6C: the lightning crack on the step REDUX first draws on this main menu (once: not again when
     // the mark returns after the settings, High Scores or a demo), and one entrance sound on the step

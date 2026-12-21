@@ -150,8 +150,8 @@ for (const [w, h, kind] of SIZES) {
   await page.keyboard.press('Escape');
   const creditsClosed = await page.evaluate(() => !document.getElementById('credits').open);
   record('keyboard', 'Credits and licences opens from the footer with the notices and closes with Escape', creditsOpen && creditsClosed);
-  const focusRing = await page.evaluate(() => { const b = document.getElementById('screen'); b.focus(); return getComputedStyle(b).outlineStyle; });
-  record('keyboard', 'focus outline on the playfield', null, 'outline: ' + focusRing + ' (focus-visible style 2px #8bd5ff in the page CSS)');
+  const focusRing = await page.evaluate(() => { const b = document.getElementById('screen'); b.focus(); return getComputedStyle(document.getElementById('stage')).outlineStyle; });
+  record('keyboard', 'focus outline round the playfield', null, 'outline: ' + focusRing + ' (the stage\'s 2px #8bd5ff ring while the canvas has keyboard focus, in the page CSS)');
   await ctx.close();
 }
 

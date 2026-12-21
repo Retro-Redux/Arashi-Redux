@@ -13,7 +13,9 @@ from the next display frame on.
 * Smooth stays the default presentation.
 * There is no new stored presentation setting: the settings record is unchanged.
 * F9 and F10 stay, as development diagnostics.
-* The ARASHI sweep, its lightning and the REDUX sizzle keep their timing (20 Hz step events).
+* The ARASHI sweep, its lightning and the REDUX sizzle keep their timing (20 Hz step events). The owner
+  later moved REDUX's start to the moment ARASHI is complete (see *Owner playtest*); the sizzle itself is
+  unchanged.
 
 The follow-up review (below, *Follow-up: the ship, destruction, spawning and level changes*) found and
 fixed three things. No approved visual and no game rule changed.
@@ -25,7 +27,7 @@ fixed three things. No approved visual and no game rule changed.
 
 | File | Identity |
 |---|---|
-| `dist/index.html` (the game) | 909,520 bytes, SHA-256 `168ec357b4a9d097698bd56f4a4921d5ba4c52d7d0acd9450404b4ada2a84e03` (first M7 draft `d1bbcb3`: `f77e2cd9…`; M6C on `main` `98f4bdc`: `a86c679f…`) |
+| `dist/index.html` (the game) | 911,557 bytes, SHA-256 `78acde99d6c2cfb304cd4cb1276fb0a3972c6e7a0a85246fb38e4331eeeaa804` (follow-up `5adcbca`: `168ec357…`; first M7 draft `d1bbcb3`: `f77e2cd9…`; M6C on `main` `98f4bdc`: `a86c679f…`) |
 | `dist/visual-lab.html` (M3C lab) | unchanged: SHA-256 `4a8ef74bef5b535d76326474ede3ea484215a99c2c54299ae8fe4b5881bb9291` |
 | `dist/m6a-lab.html`, `dist/redux-study.html` | unchanged (no module they bundle changed) |
 | `dist/redux-candidate.html`, `dist/m1-index.html` | archived builds, unchanged |
@@ -361,18 +363,58 @@ methods are wrapped for the length of a step, record only, and are put back afte
 is identical with and without them, step for step, on every level of the audit and of the tests.
 Cost: about 0.015 ms per real step. The twin with tags and pairing comes to about 0.33 ms per step.
 
+## Owner playtest (2026-12-21)
+
+Four notes from the owner's playtest of `5adcbca`:
+
+1. **Classic: field lines not drawn completely (an M7 fault, fixed).** In Smooth, the Classic field's lane
+   lines showed only as stubs at the far rim between steps. Classic draws the field, the spikes and the
+   spare ships as static lines, and Smooth paired each static line with the next step's line that ended at
+   the same point, so it could keep a spike's far end while its top grew. A lane border ends at the same
+   corner as a far-rim edge, so the border was blended towards that edge. Now a static line the next step
+   draws again exactly stays exactly as it is. Only the lines left over pair by far end and colour, each
+   partner once: in practice, the spikes that grow or shrink. Redux was not affected (it draws the field
+   from the trace). New test: every static line both steps draw is drawn unchanged on every presented
+   frame. Any line that moves keeps its far end and moves along its own lane line (7 levels; over 100,000
+   lines checked; spikes seen moving). The old pairing fails it.
+2. **HUD margins (the page).** The original draws its score and level number against the top of the
+   screen, and the score to beat and Practice counters against its right edge. A digit is 2 × scale + 4
+   tall with its bottom at y 34, so its top is y 0, exactly as `VADrawNumber` places it. The page now keeps
+   a margin round the picture: the stage is padded by `clamp(6px, 2.2vmin, 22px)` and the canvas fills the
+   rest. The keyboard focus ring moved from the canvas to the stage, so the margin lies inside it. The
+   game, its frame and every renderer are unchanged; mouse positions are read from the canvas as before.
+3. **REDUX without the wait (owner ruling).** REDUX now appears on the step ARASHI is complete
+   (`REDUX_DELAY_STEPS` 0, was 10). The mark reveals itself from the logo's left and REDUX sits at its
+   right, so its first steps draw nothing. `MainMenu.stepMark` takes those steps together on the step it
+   starts: they draw nothing and use no random numbers, so the sizzle is exactly as before, only earlier.
+   The crack plays on that step, as it always has with REDUX's first stroke. Coming back to the menu shows
+   the logo and REDUX at once.
+4. **No shot sound on choosing a level (owner ruling).** The original's level select plays PhazerIn, the
+   sound of the player's shot, as a level is chosen. The page no longer plays the level select's sounds.
+   The level select still makes the call; `src/shell/levelselect.mjs` is unchanged. The entrance sound
+   (M6C) is still heard as the field rides in.
+
 ## Regression results
 
-All on the candidate build (`168ec357…`, after the follow-up):
+All on the candidate build (`78acde99…`, after the owner playtest fixes):
 
 | Suite | Result |
 |---|---|
 | `node tools/build.mjs --check` | every page matches its sources; lab pages unchanged |
-| `node --test tests/` with `ARASHI_UPSTREAM` = pulkomandy/Arashi `9478ac6` | 338 / 338 (321 before M7, plus the 17 in `tests/m7-present.test.mjs`) |
+| `node --test tests/` with `ARASHI_UPSTREAM` = pulkomandy/Arashi `9478ac6` | 339 / 339 (321 before M7, plus the 18 in `tests/m7-present.test.mjs`) |
 | `tools/m7-pairing-audit.mjs` | game state unchanged; ship preview 0 wrong in 12,999 steered steps; 0 wrong and 0 missed pairs for every kind |
-| `tests/m7-browser.mjs` | Chrome 85, Firefox 70, WebKit 83 checks passed |
-| `tests/browser-smoke.mjs` (default presentation: Smooth) | Chrome 441, Firefox 439, WebKit 439 checks passed; no console problems; navigation retries 0 |
+| `tests/m7-browser.mjs` | Chrome 89, Firefox 72, WebKit 85 checks passed. Smooth drew the ship ahead of the game on the frame after a mouse move on 61–62 of 63 moves in Chrome and Firefox (step: 0). Chrome mouse→ship p50 10.3 ms smooth vs step's 20 Hz |
+| `tests/browser-smoke.mjs` (default presentation: Smooth) | Chrome 441, Firefox 439, WebKit 439 checks passed (the level-select check now expects no PhazerIn); no console problems; navigation retries 0 |
 | `tests/release-qa.mjs` | 16 pass / 0 fail in Chrome, Firefox and WebKit, including the M4B suspended run resuming to the same state |
+
+**Measuring the preview in Firefox (2026-12-21).** Playwright's Firefox now gives mouse events that
+the first-change latency cannot use. Some runs report movement counted from the capture's start (29, 59,
+89, … for moves of 30): the ship then turns on every step whatever the mouse does. In others, smooth drew
+the ship ahead of the game on 62 of 63 moves yet measured later than step. The previous build `5adcbca`
+fails the old comparison on this machine in the same way. `tests/m7-browser.mjs` therefore checks the
+preview directly in every browser whose automated moves carry movement: on the first frame after a mouse
+move, smooth draws the ship ahead of the game's ship and step never does. It compares latency only in
+Chrome and reports it elsewhere (Firefox this run: p50 22–23 ms smooth vs 27 ms step).
 
 The measurement tables above are from the first draft (`d1bbcb3`). The follow-up changed only which
 shapes pair and where the previewed ship stops, not when or how often the picture is drawn. Its browser
@@ -387,6 +429,9 @@ runs pass the same pacing, step-rate and replay checks.
 * `src/app/main.mjs`: the presenter in the page loop, F9 / F10, `?present=`, the stats overlay, the
   test handle `__arashi.present`. The step accumulator is untouched.
 * `src/app/input.mjs`: `InputState.peek()` (what the next step would take, taking nothing).
+* Owner playtest: `src/shell/mainmenu.mjs` (REDUX at once, `stepMark`), `tools/page.html` (margin, focus
+  ring), `src/app/main.mjs` (no level-select sound); tests `m6b`, `m6c-audio`, `browser-smoke`,
+  `release-qa` updated to match.
 * `tests/m7-present.test.mjs`, `tests/m7-browser.mjs`, `tools/m7-pairing-audit.mjs` (new);
   `tests/m5.test.mjs` reads this record;
   `tools/page.html`, `tools/build.mjs` (M7 label); `README.md`.

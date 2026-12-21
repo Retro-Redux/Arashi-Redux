@@ -489,3 +489,29 @@ test('M7: a ship falling down its lane moves smoothly; a ship being steered is n
   }
   assert.ok(falling >= 3, 'frames of the fall moved smoothly: ' + falling);
 });
+
+test('M7 (owner playtest): Classic\'s static lines: the field is drawn whole on every presented frame; only spikes move, along their lane', () => {
+  let whole = 0, grew = 0;
+  for (const level of [1, 2, 3, 6, 9, 17, 28]) {
+    const g = new Game(data, { seed: 13, startLevel: level }), p = Object.assign(new Presenter(), { mode: 'smooth' });
+    for (let t = 0; t < 900 && g.phase !== 'over'; t++) {
+      const tr = studyStep({ game: g, step: () => g.step(scripted(t)) });
+      p.stepped(g, tr); p.speculate(scripted(t + 1));
+      if (!p.next) continue;
+      const cur = p.cur.statics, next = p.next.statics, f = p.frame(g, 0.5, null), drawn = f.game.staticScene().lines;
+      assert.equal(drawn.length, cur.length, 'the current step\'s static lines, one for one');
+      const nextLines = new Set(); for (let j = 0; j < next.length; j += 5) nextLines.add(next.slice(j, j + 5).join());
+      for (let i = 0; i < cur.length; i += 5) {
+        const line = cur.slice(i, i + 5), shown = drawn.slice(i, i + 5);
+        if (nextLines.has(line.join())) { assert.deepEqual(shown, line, `level ${level} step ${t}: a line both steps draw stays exactly as it is`); whole++; continue; }
+        // A spike growing or shrinking: its far end stays, its top moves along the lane line.
+        assert.deepEqual(shown.slice(2), line.slice(2), `level ${level} step ${t}: a moving static line keeps its far end and colour`);
+        const [x1, y1, x2, y2] = line, cross = (shown[0] - x2) * (y1 - y2) - (shown[1] - y2) * (x1 - x2);
+        assert.ok(Math.abs(cross) <= Math.hypot(x1 - x2, y1 - y2) * 1.5, `level ${level} step ${t}: a spike's top moves along its own lane line`);
+        if (shown[0] !== x1 || shown[1] !== y1) grew++;
+      }
+    }
+  }
+  assert.ok(whole > 100000, 'field and spare-ship lines checked: ' + whole);
+  assert.ok(grew > 20, 'spikes moved smoothly between steps: ' + grew);
+});

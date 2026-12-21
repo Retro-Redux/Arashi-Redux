@@ -250,13 +250,13 @@ test('M6C crack: the main menu no longer plays the Blast as the logo sweeps in; 
   let first = null;
   const sounds = [];
   for (let t = 0; t < 150; t++) {
-    m.step(); brand.step(m.brandSource);
+    m.step(); m.stepMark(brand);
     sounds.push(...m.sounds.map((c) => c.id));
     if (first === null && brand.lines.length) first = { step: m.stepCount, sinceSwept: m.sinceSwept, sweptAt: m.justSwept };
   }
   assert.deepEqual(sounds, [], 'no game sound on the menu while it sweeps in (the crack is the page\'s)');
   assert.ok(first.sweptAt > 50, 'the sweep runs as before (' + first.sweptAt + ' steps)');
-  assert.equal(first.step, first.sweptAt + REDUX_DELAY_STEPS, 'REDUX first draws on step ' + first.step + ', half a second after ARASHI is complete (step ' + first.sweptAt + ')');
+  assert.equal(first.step, first.sweptAt + REDUX_DELAY_STEPS, 'REDUX first draws on step ' + first.step + ', the step ARASHI is complete (step ' + first.sweptAt + ')');
   assert.equal(first.sinceSwept, REDUX_DELAY_STEPS);
   // A demo still opens with the original's Blast.
   m.startDemo();

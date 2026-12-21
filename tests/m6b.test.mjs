@@ -317,14 +317,14 @@ test('M6B pause menu drawing: over the paused frame in Classic or the appearance
   assert.equal(state(g), before, 'drawing the menu changes nothing in the game');
 });
 
-test('M6B main menu: logo sweep, REDUX half a second after ARASHI first appears (overlapping), demo after 10 idle seconds, any input ends it', async () => {
+test('M6B main menu: logo sweep, REDUX as soon as ARASHI is complete, demo after 10 idle seconds, any input ends it', async () => {
   const { MainMenu, MENU_IDLE_STEPS, REDUX_DELAY_STEPS, LOGO_LIFT } = await import('../src/shell/mainmenu.mjs');
   const { TitleBrand } = await import('../src/shell/brand.mjs');
-  assert.deepEqual([MENU_IDLE_STEPS, REDUX_DELAY_STEPS], [200, 10], '10 s and 0.5 s at 20.05 steps a second');
+  assert.deepEqual([MENU_IDLE_STEPS, REDUX_DELAY_STEPS], [200, 0], '10 s at 20.05 steps a second; REDUX without a wait');
   const m = new MainMenu(data, { rngSeed: 5 }), brand = new TitleBrand('outline');
   let t = 0, logoAt = null, sweptAt = null, markAt = null;
   for (; t < 400 && markAt === null; t++) {
-    m.step(); brand.step(m.brandSource);
+    m.step(); m.stepMark(brand);
     if (m.dl.lines.length && logoAt === null) logoAt = t;
     if (m.swept && sweptAt === null) sweptAt = t;
     if (brand.lines.length && markAt === null) markAt = t;
@@ -333,11 +333,11 @@ test('M6B main menu: logo sweep, REDUX half a second after ARASHI first appears 
   assert.equal(m.events[0] === undefined || m.events[0] === 'Blast', true);
   assert.equal(logoAt, 0, 'ARASHI starts to sweep in on the first step');
   assert.ok(sweptAt > 50, 'the original sweep runs as before (' + sweptAt + ' steps)');
-  // Owner ruling 2026-12-21 (correcting 2026-12-20): REDUX visibly begins 0.5 s after ARASHI has finished
-  // sweeping in; it never draws while ARASHI is still writing out.
-  assert.equal(markAt - sweptAt, REDUX_DELAY_STEPS, 'REDUX begins exactly 10 steps (0.5 s) after ARASHI is complete (' + (markAt - sweptAt) + ' steps)');
-  assert.ok(markAt > sweptAt, 'no overlap: REDUX only after the sweep');
-  let lines = 0; for (let i = 0; i < 30; i++) { m.step(); brand.step(m.brandSource); lines = brand.lines.length; }
+  // Owner rulings 2026-12-21: REDUX never draws while ARASHI is still writing out, and appears on the step
+  // ARASHI is complete, without the half-second wait.
+  assert.equal(markAt - sweptAt, REDUX_DELAY_STEPS, 'REDUX begins on the step ARASHI is complete (' + (markAt - sweptAt) + ' steps after)');
+  assert.ok(markAt >= sweptAt, 'no overlap: REDUX only once the sweep is complete');
+  let lines = 0; for (let i = 0; i < 30; i++) { m.step(); m.stepMark(brand); lines = brand.lines.length; }
   assert.ok(lines > 40 && m.dl.lines.length > 100, 'logo and mark stay up');
   // Idle: the demo starts after 10 s without input; input before that restarts the count.
   m.wake();
@@ -356,9 +356,8 @@ test('M6B main menu: logo sweep, REDUX half a second after ARASHI first appears 
   m.stopDemo();
   assert.equal(m.demo, null); assert.equal(m.idle, 0);
   m.step();
-  assert.ok(m.dl.lines.length > 100 && m.brandSource === null, 'back: the logo at once, REDUX again half a second later');
-  for (let i = 0; i < REDUX_DELAY_STEPS; i++) m.step();
-  assert.ok(m.brandSource);
+  m.stepMark(brand);
+  assert.ok(m.dl.lines.length > 100 && m.brandSource && brand.lines.length > 0, 'back: the logo and REDUX at once');
 });
 
 test('M6B main menu rows sit under the logo and mark, inside the frame', async () => {
