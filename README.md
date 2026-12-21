@@ -37,5 +37,7 @@ Open `dist/index.html` in a desktop browser. It runs the original program flow: 
 
 M6B (docs/M6B_PRODUCTION_REDUX.md): the game opens on a vector main menu (Start game, Mode, Resume suspended run, Settings; a demo after 10 idle seconds) and pauses to a short vector pause menu; it now offers the three owner-approved Redux appearances (Spectral, Glass, Rails) beside Classic, which stays the first-launch default. R (rebindable: Toggle Classic / Redux) switches at any moment without touching the game; the Display settings, in the start dialog and the pause menu, choose the appearance, its backdrop, reduced motion and flashing. The M6 replay study (`dist/redux-study.html`) keeps its development controls for further experiments.
 
+M6C (docs/M6C_AUDIO_POLISH.md): short, quiet arcade sounds for the vector menus (move, value change, confirm, back, disabled), a lightning crack as REDUX first appears on the main menu, and one of four sounds as the first field of a game rides in. Nothing else changes.
+
 ## PMO operating cadence (owner-approved)
 Continue routine research, implementation, testing, documentation and review without requesting permission at each checkpoint. Stop for owner decisions, visual/play-feel acceptance where human judgment is required, or genuine blockers. Never imply unattended/background execution. Keep review branches and evidence current; no release/deployment without authorization.

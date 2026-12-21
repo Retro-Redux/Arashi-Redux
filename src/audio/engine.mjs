@@ -6,9 +6,15 @@
 // Graph: one source per voice -> voice gain (0.5: the original pre-halves each channel) -> effects
 // gain (effects volume) -> master gain (master volume, mute) -> speakers.
 // A browser without Web Audio, or one that refuses to start it, simply stays silent.
+//
+// Menu and start-up sounds (M6C, uicues.mjs) have two voices of their own, 'ui' and 'stinger', at
+// their own lower levels into the same effects gain: they never take a gameplay channel, never count
+// in `played`, and follow the same mute and volumes. One that cannot play when it is due (sound not
+// started yet, the page in the background, muted) is dropped, never kept for later.
 
 import { SoundKit } from './channels.mjs';
 import { SYNTH_RATE, renderSound } from './synth.mjs';
+import { UI_LEVELS, UiCuePolicy, crackFrom, pickEntrance, renderCue } from './uicues.mjs';
 
 const VOICE_LEVEL = 0.5;
 
@@ -22,7 +28,8 @@ export class AudioEngine {
   // createContext: () => AudioContext, or null when there is none (tests pass a fake).
   // sounds: id -> Float32Array at SYNTH_RATE, 11127.27 Hz: the original recordings
   // (originals.mjs) or the authored effects (synth.mjs, the default here).
-  constructor({ createContext = defaultContext(), sounds = renderSound, settings = {} } = {}) {
+  // random: picks the entrance sound (never the game's generators). clock: seconds, for the menu sounds' pacing.
+  constructor({ createContext = defaultContext(), sounds = renderSound, settings = {}, random = Math.random, clock = null } = {}) {
     this.createContext = createContext;
     this.sounds = sounds;
     this.ctx = null;
@@ -31,6 +38,13 @@ export class AudioEngine {
     this.sources = {};
     this.buffers = new Map();
     this.played = 0;
+    this.uiBuffers = new Map();
+    this.uiPolicy = new UiCuePolicy();
+    this.uiTrace = [];
+    this.uiPlayed = 0;
+    this.lastEntrance = null;
+    this.random = random;
+    this.clock = clock || (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000);
     this.apply(settings);
   }
 
@@ -163,6 +177,69 @@ export class AudioEngine {
     this.stopAll();
     this.sounds = sounds;
     this.buffers.clear();
+    this.uiBuffers.delete('crack');                // made from the set's Blast
+  }
+
+  // A menu or start-up sound (uicues.mjs). name: move, change, confirm, back, denied, crack, entrance.
+  // via: how the action came (UiCuePolicy); startup: true for crack and entrance, which play only if
+  // sound is already running at that moment (a menu sound may start the context it comes with, as the
+  // key or click that caused it is the gesture). note: kept in the trace (browser checks).
+  // Returns true if it started.
+  cue(name, { via = 'key', startup = false, note = null } = {}) {
+    const now = this.clock();
+    const result = this.cueResult(name, now, via, startup);
+    let shown = result;
+    if (result === 'played') {
+      const variant = name === 'entrance' ? pickEntrance(this.random, this.lastEntrance) : name;
+      try {
+        const buf = this.uiBuffer(variant);
+        if (!buf) shown = 'no sound';
+        else {
+          const voice = startup ? 'stinger' : 'ui';
+          this.stopVoice(voice);
+          const src = this.ctx.createBufferSource(), level = this.ctx.createGain();
+          src.buffer = buf;
+          level.gain.value = UI_LEVELS[name];
+          src.connect(level);
+          level.connect(this.effects);
+          src.onended = () => { if (this.sources[voice] === src) delete this.sources[voice]; try { level.disconnect(); } catch { /* ignore */ } };
+          src.start();
+          this.sources[voice] = src;
+          this.uiPlayed++;
+          if (name === 'entrance') { this.lastEntrance = variant; shown = 'played ' + variant; }
+        }
+      } catch (e) { shown = 'failed'; }
+    }
+    this.uiTrace.push({ t: Math.round(now * 1000) / 1000, cue: name, via, result: shown, ...(note ? { note } : {}) });
+    if (this.uiTrace.length > 200) this.uiTrace.shift();
+    return shown.startsWith('played');
+  }
+
+  cueResult(name, now, via, startup) {
+    if (!Object.hasOwn(UI_LEVELS, name)) return 'unknown';
+    if (startup) {
+      // Due now or never: not started yet, suspended (pause, background) or still starting = missed.
+      if (!this.ctx || this.state !== 'running' || this.ctx.state !== 'running') return 'missed (' + (this.ctx ? this.ctx.state === 'running' ? this.state : this.ctx.state : this.state) + ')';
+    } else {
+      const why = this.uiPolicy.decide(name, now, via);
+      if (why) return 'skipped (' + why + ')';
+      if (!this.ctx || (this.state !== 'running' && this.state !== 'starting')) return 'silent (' + this.state + ')';
+    }
+    const s = this.settings;
+    if (s.muted || s.masterVolume === 0 || s.sfxVolume === 0) return 'muted';
+    return 'played';
+  }
+
+  uiBuffer(name) {
+    if (this.uiBuffers.has(name)) return this.uiBuffers.get(name);
+    const data = name === 'crack' ? crackFrom(this.sounds('Blast')) : renderCue(name);
+    let buf = null;
+    if (data && data.length) {
+      buf = this.ctx.createBuffer(1, data.length, SYNTH_RATE);
+      if (buf.copyToChannel) buf.copyToChannel(data, 0); else buf.getChannelData(0).set(data);
+    }
+    this.uiBuffers.set(name, buf);
+    return buf;
   }
 
   get trace() { return this.kit.trace; }

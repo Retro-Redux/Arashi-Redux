@@ -13,6 +13,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { muteLaunch, muteScript } from './mute.mjs';
+import { FIELDSTART, FIELDADVANCE } from '../src/core/grid.mjs';
 const require = createRequire(import.meta.url);
 let playwright;
 try { playwright = require('playwright'); } catch { console.error('Playwright not found. Install it globally and run with NODE_PATH="$(npm root -g)".'); process.exit(2); }
@@ -541,10 +542,10 @@ await setValue('mode', 'ARCADE');
 // volume keys; no requests beyond the page itself. ----
 const audio = () => page.evaluate(() => { const a = window.__arashi.audio; return { state: a.state, ctx: a.ctx ? a.ctx.state : null, time: a.ctx ? a.ctx.currentTime : 0, played: a.played, trace: a.trace.map((t) => t.call + ' -> ' + t.result) }; });
 await gotoPlain();
-await page.waitForFunction(() => window.__arashi.audio.trace.length >= 2);
+await page.waitForFunction(() => window.__arashi.audio.uiTrace.length >= 1);
 let au = await audio();
 ok(au.state === 'locked' && au.ctx === null, 'no audio context before a gesture: ' + au.state);
-ok(au.trace.slice(0, 2).join(' | ') === 'A999 Blast -> A | B999! Blast -> B', 'main menu lightning: Blast on both channels (channel decisions made even while silent): ' + au.trace.slice(0, 2).join(' | '));
+ok(au.trace.length === 0, 'M6C: no Blast as the main menu sweeps in (the crack at REDUX replaces it): ' + au.trace.join(' | '));
 await page.keyboard.press('ArrowDown');                                // the first key is the gesture
 au = await audio();
 ok(au.state === 'running' || au.state === 'starting', 'the first key starts the audio context (' + au.state + ', context ' + au.ctx + ')');
@@ -598,7 +599,150 @@ await page.keyboard.press('Equal'); await page.keyboard.press('Equal');
 ok(await page.evaluate(() => window.__arashi.settings.masterVolume) === 63, '= raises it (38 -> 50 -> 63)');
 ok((await state()).mode === 'running', 'volume keys do not pause or start anything');
 if (shots) writeFileSync(`${shots}/${engine}-sound-trace.txt`, (await audio()).trace.join('\n') + '\n');
+
+// ---- M6C: menu and start-up sounds (owner brief 2026-12-20). Every sound is checked in the page's own
+// trace (audio.uiTrace): what was asked for, how (key, repeat, hover, wheel, click, auto) and what became of
+// it. The browsers are muted (tests/mute.mjs); the page's graph and decisions are as with speakers. ----
+const ui = () => page.evaluate(() => window.__arashi.audio.uiTrace.map((x) => ({ ...x })));
+const uiFrom = async (n) => (await ui()).slice(n);
+const said = (list) => list.map((x) => `${x.cue}/${x.via}: ${x.result}`).join(' | ');
+const played = (list, cue) => list.filter((x) => x.cue === cue && x.result.startsWith('played'));
 await endGame();
+await gotoPlain();
+await page.waitForFunction(() => window.__arashi.audio.uiTrace.some((x) => x.cue === 'crack'));
+let u = await ui();
+ok(u.length === 1 && u[0].cue === 'crack' && u[0].result === 'missed (locked)', 'M6C: REDUX appears before any gesture, so its crack is missed: ' + said(u));
+ok(u[0].note.sinceLogo === 10 && u[0].note.step === 11, 'M6C: the crack is asked for on the step REDUX first draws, 10 steps after ARASHI (' + JSON.stringify(u[0].note) + ')');
+const gamePlayed0 = (await audio()).played;
+await page.keyboard.press('ArrowDown');                                 // the first gesture
+u = await uiFrom(1);
+ok(u.length === 1 && u[0].cue === 'move' && u[0].via === 'key' && u[0].result === 'played', 'M6C: the first key moves the selection with one tick, and starts sound: ' + said(u));
+await page.waitForTimeout(700);
+u = await uiFrom(1);
+ok(!u.some((x) => x.cue === 'crack'), 'M6C: the missed crack is never played late');
+// A held key: the first press ticks, the auto-repeats are silent.
+let n0 = (await ui()).length;
+await page.keyboard.down('ArrowDown'); for (let i = 0; i < 4; i++) { await page.keyboard.down('ArrowDown'); await page.waitForTimeout(30); } await page.keyboard.up('ArrowDown');
+u = await uiFrom(n0);
+ok(played(u, 'move').length === 1 && u.filter((x) => x.via === 'repeat').length === 4 && u.filter((x) => x.via === 'repeat').every((x) => x.result === 'skipped (held key)'), 'M6C: holding a key: one tick, the repeats silent: ' + said(u));
+// Values, confirm, back: once each per action; opening a menu adds nothing of its own.
+await gotoRow('mode');
+n0 = (await ui()).length;
+await page.keyboard.press('ArrowRight');
+u = await uiFrom(n0);
+ok(u.length === 1 && u[0].cue === 'change' && u[0].result === 'played', 'M6C: a value change: ' + said(u));
+await page.keyboard.press('ArrowLeft');
+await gotoRow('settings');
+n0 = (await ui()).length;
+await page.keyboard.press('Enter');
+await page.waitForTimeout(200);
+u = await uiFrom(n0);
+ok(u.length === 1 && u[0].cue === 'confirm' && (await active()).name === 'settings', 'M6C: Enter on Settings: one confirm, the submenu opens silently: ' + said(u));
+n0 = (await ui()).length;
+await choose('audio');
+u = await uiFrom(n0);
+ok(played(u, 'confirm').length === 1 && u.filter((x) => x.cue !== 'move').length === 1, 'M6C: moving to Audio and opening it: ticks and one confirm: ' + said(u));
+// Mute: nothing plays; the setting change itself is silent once muted.
+await setValue('muted', 'MUTED');
+n0 = (await ui()).length;
+await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowDown');
+u = await uiFrom(n0);
+ok(u.length === 2 && u.every((x) => x.result === 'muted'), 'M6C: muted: menu sounds are silent: ' + said(u));
+await setValue('muted', 'ON');
+u = (await ui()).slice(-1);
+ok(u[0].cue === 'change' && u[0].result === 'played', 'M6C: unmuting is heard at once: ' + said(u));
+// Effects volume 0 silences them too; the volume row's own sound plays at the new volume.
+await gotoRow('sfxVolume');
+const sfx0 = await page.evaluate(() => window.__arashi.settings.sfxVolume);
+for (let i = 0; i < sfx0 / 5; i++) await page.keyboard.press('ArrowLeft');   // 5 a step (the values wrap)
+u = (await ui()).slice(-1);
+ok(await page.evaluate(() => window.__arashi.settings.sfxVolume) === 0 && u[0].result === 'muted', 'M6C: effects volume 0 silences menu sounds: ' + said(u));
+for (let i = 0; i < sfx0 / 5; i++) await page.keyboard.press('ArrowRight');
+ok(await page.evaluate(() => window.__arashi.settings.sfxVolume) === sfx0, 'effects volume restored');
+n0 = (await ui()).length;
+await page.keyboard.press('Escape');
+u = await uiFrom(n0);
+ok(u.length === 1 && u[0].cue === 'back' && u[0].result === 'played' && (await active()).name === 'settings', 'M6C: Escape: one back: ' + said(u));
+n0 = (await ui()).length;
+await choose('back');
+u = await uiFrom(n0);
+ok(played(u, 'back').length === 1 && !played(u, 'confirm').length, 'M6C: the Back row sounds as Back, not as confirm: ' + said(u));
+// Gliding the mouse over the rows, and spinning the wheel: paced, not one tick per row.
+await page.evaluate(() => window.__arashi.mainMenu);
+const top0 = await point('start'), bottom0 = await point('settings');
+await page.mouse.move(top0.x, top0.y - 60); await page.mouse.move(top0.x + 5, top0.y - 60);
+await page.waitForTimeout(250);                                         // clear of the Back sound's pacing
+n0 = (await ui()).length;
+for (let k = 0; k < 3; k++) { await page.mouse.move(top0.x, top0.y, { steps: 3 }); await page.mouse.move(bottom0.x, bottom0.y, { steps: 3 }); }
+u = await uiFrom(n0);
+const hoverPlayed = played(u, 'move').length;
+ok(u.length > hoverPlayed && hoverPlayed >= 1 && u.every((x) => x.via === 'hover' && (x.result === 'played' || x.result === 'skipped (gliding)')), `M6C: gliding over the rows: ${hoverPlayed} of ${u.length} selection changes ticked` + (hoverPlayed ? "" : " " + said(u)));
+n0 = (await ui()).length;
+for (let i = 0; i < 8; i++) await page.mouse.wheel(0, i % 2 ? -100 : 100);
+u = await uiFrom(n0);
+ok(played(u, 'move').length <= 3 && u.every((x) => x.via === 'wheel'), `M6C: a wheel spin: ${played(u, 'move').length} of ${u.length} ticked`);
+ok((await audio()).played === gamePlayed0, 'M6C: menu sounds never count as game sounds (played ' + gamePlayed0 + ')');
+// A game: confirm by click; pause during the intro; a disabled row; the entrance sound waits for the field.
+await page.mouse.move(top0.x, top0.y - 60);
+await page.waitForTimeout(200);
+n0 = (await ui()).length;
+await clickStart();
+u = await uiFrom(n0);
+ok(played(u, 'confirm').length === 1, 'M6C: a click on START GAME: one confirm: ' + said(u));
+await waitShell((x) => x.kind === 'LevelSelect', 'level select');
+await page.keyboard.press('Space');
+await waitShell((x) => x.phase === 'intro', 'intro');
+await page.keyboard.press('KeyP');
+const atPause = await page.evaluate(() => ({ mode: window.__arashi.mode, phase: window.__arashi.game.phase, plan: window.__arashi.game.introPlan.length, d: window.__arashi.game.fieldDistance }));
+ok(atPause.mode === 'paused' && atPause.phase === 'intro' && atPause.plan > 0 && atPause.d === FIELDSTART, 'paused during the starfield, before the field rides in: ' + JSON.stringify(atPause));
+await gotoRow('save');
+n0 = (await ui()).length;
+await page.keyboard.press('Enter');
+u = await uiFrom(n0);
+ok(u.length === 1 && u[0].cue === 'denied' && u[0].result === 'played' && /only during play/i.test((await menu()).message), 'M6C: Save game during the intro is disabled: one denied sound and the reason: ' + said(u));
+await page.waitForTimeout(800);
+ok(!(await ui()).some((x) => x.cue === 'entrance'), 'M6C: no entrance sound while paused (nothing kept for later)');
+n0 = (await ui()).length;
+await page.keyboard.press('Escape');
+await waitShell((x) => x.phase === 'play', 'play');
+u = await uiFrom(n0);
+const ent = u.filter((x) => x.cue === 'entrance');
+ok(u[0].cue === 'back' && u[0].result === 'played', 'M6C: Escape resumes with one back: ' + said(u.slice(0, 1)));
+ok(ent.length === 1 && ent[0].note.fieldDistance === FIELDSTART - FIELDADVANCE && ent[0].note.level === 1, 'M6C: one entrance sound, on the step the field first rides in: ' + said(ent) + ' ' + JSON.stringify(ent[0] && ent[0].note));
+const entranceResult = ent[0].result;
+ok(/^played entrance-(rise|warp|stab|arp)$/.test(entranceResult) || /^missed \((suspended|starting|running|interrupted)\)$/.test(entranceResult), 'M6C: entrance: ' + entranceResult);
+await page.waitForTimeout(1500);
+ok((await ui()).filter((x) => x.cue === 'entrance').length === 1, 'M6C: only for the first field');
+// Restart: a new game, a new entrance sound (a different one when both play).
+n0 = (await ui()).length;
+await page.keyboard.press('KeyP');
+await chooseConfirmed('restart');
+await waitShell((x) => x.phase === 'play', 'play after restart');
+u = await uiFrom(n0);
+const ent2 = u.filter((x) => x.cue === 'entrance');
+ok(ent2.length === 1 && (!entranceResult.startsWith('played') || !ent2[0].result.startsWith('played') || ent2[0].result !== entranceResult), 'M6C: Restart: one entrance sound for the new game, not the same one twice running: ' + entranceResult + ' then ' + said(ent2));
+ok(played(u, 'confirm').length >= 2, 'M6C: Restart and Yes each confirm: ' + said(u.filter((x) => x.cue !== 'entrance')));
+// Back on the main menu with sound running: the crack plays on REDUX's first step, once.
+n0 = (await ui()).length;
+await endGame();
+await page.waitForFunction(() => window.__arashi.mainMenu && window.__arashi.mainMenu.redux);
+await page.waitForTimeout(300);
+u = await uiFrom(n0);
+const cracks = u.filter((x) => x.cue === 'crack');
+ok(cracks.length === 1 && cracks[0].note.sinceLogo === 10, 'M6C: back on the main menu: one crack as REDUX first appears: ' + said(cracks) + ' ' + JSON.stringify(cracks[0] && cracks[0].note));
+ok(cracks[0].result === 'played' || /^missed \(/.test(cracks[0].result), 'M6C: crack: ' + cracks[0].result);
+n0 = (await ui()).length;
+await choose('settings'); await page.keyboard.press('Escape');
+await page.waitForFunction(() => window.__arashi.mainMenu.redux);
+await page.waitForTimeout(400);
+u = await uiFrom(n0);
+ok(!u.some((x) => x.cue === 'crack'), 'M6C: REDUX coming back after the settings: no second crack');
+const scoresAt = (await ui()).length;
+await choose('scores');
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Escape');
+u = await uiFrom(scoresAt);
+ok(played(u, 'confirm').length === 1 && played(u, 'change').length === 1 && played(u, 'back').length === 1, 'M6C: High Scores: confirm, the other table, back: ' + said(u));
+if (shots) writeFileSync(`${shots}/${engine}-ui-sound-trace.txt`, (await ui()).map((x) => `${x.t}\t${x.cue}\t${x.via}\t${x.result}${x.note ? '\t' + JSON.stringify(x.note) : ''}`).join('\n') + '\n');
 
 // ---- Display (M3C, M6B): Classic renderer and Dynamic background by default; Redux appearances and
 // backdrops, reduced flashing; presets; reduced motion; the backing-store cap. ----

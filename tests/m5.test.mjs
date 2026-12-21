@@ -39,13 +39,14 @@ test('M5: the pages make no network requests of their own and carry their notice
   }
 });
 
-// Since M6B the game page is the M6B candidate: its identity is recorded in docs/M6B_PRODUCTION_REDUX.md
-// (the M5 document keeps the M5 record, and its visual-lab identity, which M6B does not change).
-test('M5/M6B: the candidate identities recorded in the documents are the builds in dist/', () => {
-  for (const [docName, name] of [['docs/M6B_PRODUCTION_REDUX.md', 'dist/index.html'], ['docs/M5_RELEASE_READINESS.md', 'dist/visual-lab.html'], ['docs/M6B_PRODUCTION_REDUX.md', 'dist/visual-lab.html']]) {
+// Since M6C the game page is the M6C candidate: its identity is recorded in docs/M6C_AUDIO_POLISH.md (the
+// M6B document keeps the frozen M6B game page's identity as a record; the M5 and M6B documents keep the
+// visual lab's, which neither M6B nor M6C changes).
+test('M5/M6B/M6C: the candidate identities recorded in the documents are the builds in dist/', () => {
+  for (const [docName, name] of [['docs/M6C_AUDIO_POLISH.md', 'dist/index.html'], ['docs/M5_RELEASE_READINESS.md', 'dist/visual-lab.html'], ['docs/M6B_PRODUCTION_REDUX.md', 'dist/visual-lab.html'], ['docs/M6C_AUDIO_POLISH.md', 'dist/visual-lab.html']]) {
     const m = read(docName).match(new RegExp('`' + name.replace('.', '\\.') + '`[^\\n]*?`([0-9a-f]{64})`'));
     assert.ok(m, docName + ': ' + name + ' has a recorded SHA-256');
     assert.equal(m[1], sha256(read(name)), docName + ': ' + name + ': the recorded SHA-256 is the file in dist/ (update the document when the build changes)');
   }
-  assert.ok(read('dist/index.html').includes('M6B candidate build · not a release'), 'the page says it is the M6B candidate, not a release');
+  assert.ok(read('dist/index.html').includes('M6C candidate build · not a release'), 'the page says it is the M6C candidate, not a release');
 });

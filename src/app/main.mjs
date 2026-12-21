@@ -34,6 +34,7 @@ import { buildSettingsMenus, KEY_ACTION_NAMES, menuKeyName } from './settingsmen
 import { AudioEngine } from '../audio/engine.mjs';
 import { originalSounds } from '../audio/originals.mjs';
 import { renderSound } from '../audio/synth.mjs';
+import { fieldRidingIn } from '../audio/uicues.mjs';
 
 const TICK_MS = 1000 / 60.15;                    // one Macintosh tick
 const MAX_STEPS_PER_FRAME = 8;                   // a longer stall is dropped, not replayed
@@ -74,6 +75,7 @@ export function startApp(data, win = window, soundPack = null) {
   // menus are the game's identity (the other treatments were retired with the options window).
   const brand = new TitleBrand('outline');
   let audioClock = 0;                               // game time in seconds: the steps' ticks, never the wall clock
+  let crackFor = null, entranceFor = null;          // M6C: the main menu still owed its crack, the game its entrance sound
   const options = { ...DEFAULT_OPTIONS };
   const selectMemory = { thelevel: 0 };            // STLevelSelect.c keeps it in a static variable
   let sessionHighest = 9;                           // GameLoop.c highestLastLevel: the original, session-only rule
@@ -116,10 +118,12 @@ export function startApp(data, win = window, soundPack = null) {
   }
   function clearMenus() { stack = []; capturing = null; canvas.style.cursor = ''; menuLive.textContent = ''; }
   // Escape / B / Back on whatever menu is up.
+  // Returns true if something closed or went back (for its sound).
   function goBack() {
-    if (capturing) { cancelCapture(); return; }
+    if (capturing) { cancelCapture(); return false; }   // cancelCapture makes its own sound
     const t = top();
-    if (t) { if (t.back) t.back(); else pop(); return; }
+    if (t) { if (t.back) t.back(); else pop(); return top() !== t; }
+    return false;
   }
 
   // ---- storage notices ----------------------------------------------------------------------------
@@ -186,16 +190,16 @@ export function startApp(data, win = window, soundPack = null) {
     menuLive.textContent = `Press the key for ${ACTION_LABELS[action]}, key ${slot + 1}. Escape cancels, Backspace clears.`;
     draw();
   }
-  function cancelCapture() { if (!capturing) return; capturing = null; menus.keys.capture = null; say('Not changed'); }
+  function cancelCapture() { if (!capturing) return; capturing = null; menus.keys.capture = null; say('Not changed'); uiCue('back', 'click'); }
   function captureKey(e) {
     const { action, slot } = capturing;
     capturing = null; menus.keys.capture = null;
-    let msg;
-    if (e.code === 'Escape') msg = 'Not changed';
+    let msg, cue = 'change';
+    if (e.code === 'Escape') { msg = 'Not changed'; cue = 'back'; }
     else if (e.code === 'Backspace' || e.code === 'Delete') { settings.keys = clearKey(settings.keys, action, slot); settings.controlPreset = 'custom'; msg = `${KEY_ACTION_NAMES[action]} key ${slot + 1} cleared`; }
     else {
       const r = assignKey(settings.keys, action, e.code, slot);
-      if (r.refused) msg = vectorText(r.refused.replace(/ is reserved$/, '')) + ' is reserved - not changed';
+      if (r.refused) { msg = vectorText(r.refused.replace(/ is reserved$/, '')) + ' is reserved - not changed'; cue = 'denied'; }
       else {
         settings.keys = r.keys;
         settings.controlPreset = 'custom';
@@ -205,6 +209,7 @@ export function startApp(data, win = window, soundPack = null) {
     applySettings();
     menuLive.textContent = msg + '. ' + menus.keys.describe();
     menus.keys.message = msg;
+    uiCue(cue, e.repeat ? 'repeat' : 'key');
     draw();
   }
   function applyControlPreset(name) {
@@ -442,6 +447,7 @@ export function startApp(data, win = window, soundPack = null) {
     clearMenus();
     if (screen instanceof MainMenu) brand.step(null);
     screen = game;
+    entranceFor = null;                               // a run carried on, not a new game: no entrance sound
     replay = { seed: record.start.seed, startLevel: record.start.startLevel, saved: record.start.saved, restart, options: { ...record.start.options },
       optionChanges: record.optionChanges.map((c) => ({ step: c.step, options: { ...c.options } })), steps, assists: { ...record.assists }, scoreTable: record.start.scoreTable, resumedFrom: record.id };
     run = { id: record.id, startLevel: record.run.startLevel, level: record.run.level, saved: record.run.saved, restart, steps: steps.length, assisted: record.run.assisted, ended: false, resumed: true };
@@ -537,33 +543,43 @@ export function startApp(data, win = window, soundPack = null) {
 
   // ---- menu input: keys, mouse, gamepad, for every vector menu ---------------------------------------
   const keyEvent = (e) => ({ code: e.code, key: e.key, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat });
-  // Run a change on the menu that is up; redraw and say the selected row.
-  function menuDo(fn) {
+  // Run a change on the menu that is up; redraw and say the selected row. fn may return the name of
+  // the menu sound the action deserves (uicues.mjs), played once; via: how the action came.
+  function menuDo(fn, via = 'key') {
     const m = activeMenu();
     if (!m) return;
     if (screen instanceof MainMenu) screen.wake();
     const before = m.index;
-    fn(m);
+    const cue = fn(m);
     const now = activeMenu();
     if (now === m) menuLive.textContent = (m.message && m.index === before ? m.message + '. ' : '') + m.describe();
+    if (cue) uiCue(cue, via);
     draw();
   }
+  // The sound for each kind of menu action (M6C): a move only if the selection moved; a value change
+  // only if the value changed (a key row's slot moving counts as a move); a disabled row says no.
+  const moveBy = (dir) => (m) => { const i = m.index; m.move(dir); return m.index !== i ? 'move' : null; };
+  const changeCue = (row, changed) => (changed ? (row && row.slots ? 'move' : 'change') : row && row.disabled && row.disabled() ? 'denied' : null);
+  const activateCue = (row, done) => (done ? (!row.act ? 'change' : row.id === 'back' || row.id === 'no' ? 'back' : 'confirm') : row && row.disabled && row.disabled() ? 'denied' : null);
+  const changeBy = (dir) => (m) => { const row = m.row; return changeCue(row, m.change(dir)); };
+  const activateRow = (m) => { const row = m.row; return activateCue(row, m.activate()); };
   function menuKey(e) {
     const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code), { resumePending: !!resumeTimer });
     if (r.action === 'browser') return;
     unlockAudio();
     if (r.prevent) e.preventDefault();
     const stayed = stayPaused();                    // any key on a menu stops an auto-resume countdown
+    const via = e.repeat ? 'repeat' : 'key';
     switch (r.action) {
-      case 'stay': if (stayed) menuDo(() => {}); break;
-      case 'back': goBack(); break;
-      case 'up': menuDo((m) => m.move(-1)); break;
-      case 'down': menuDo((m) => m.move(1)); break;
-      case 'left': menuDo((m) => m.change(-1)); break;
-      case 'right': menuDo((m) => m.change(1)); break;
-      case 'choose': menuDo((m) => m.activate()); break;
-      case 'toggle': menuDo(() => toggleRenderer()); break;
-      case 'volume': menuDo(() => volumeKey(r.dir)); break;
+      case 'stay': if (stayed) menuDo(() => 'back'); break;
+      case 'back': if (goBack()) uiCue('back', via); break;
+      case 'up': menuDo(moveBy(-1), via); break;
+      case 'down': menuDo(moveBy(1), via); break;
+      case 'left': menuDo(changeBy(-1), via); break;
+      case 'right': menuDo(changeBy(1), via); break;
+      case 'choose': menuDo(activateRow, via); break;
+      case 'toggle': menuDo(() => { toggleRenderer(); return 'change'; }, via); break;
+      case 'volume': menuDo(() => (volumeKey(r.dir) ? 'change' : null), via); break;
       default:
         // On the Keys menu, Backspace or Delete clears the chosen key at once.
         if (top() && top().menu === menus.keys && (e.code === 'Backspace' || e.code === 'Delete') && !e.repeat) {
@@ -593,7 +609,7 @@ export function startApp(data, win = window, soundPack = null) {
     if (capturing) return;
     const m = activeMenu(), p = framePoint(e), h = m && m.hit(p.x, p.y);
     if (screen instanceof MainMenu) screen.wake();
-    if (h && (h.index !== m.index || (h.part.startsWith('slot') && Number(h.part[4]) !== m.slot))) { stayPaused(); menuDo((mm) => { mm.select(h.index); if (h.part.startsWith('slot')) mm.slot = Number(h.part[4]); }); }
+    if (h && (h.index !== m.index || (h.part.startsWith('slot') && Number(h.part[4]) !== m.slot))) { stayPaused(); menuDo((mm) => { mm.select(h.index); if (h.part.startsWith('slot')) mm.slot = Number(h.part[4]); return 'move'; }, 'hover'); }
   }
   function menuClick(e) {
     if (capturing) { cancelCapture(); return; }
@@ -603,21 +619,23 @@ export function startApp(data, win = window, soundPack = null) {
     stayPaused();
     menuDo((mm) => {
       mm.select(h.index);
-      if (h.part === 'left') mm.change(-1);
-      else if (h.part === 'right') mm.change(1);
-      else { if (h.part.startsWith('slot')) mm.slot = Number(h.part[4]); mm.activate(); }
-    });
+      const row = mm.row;
+      if (h.part === 'left') return changeCue(row, mm.change(-1));
+      if (h.part === 'right') return changeCue(row, mm.change(1));
+      if (h.part.startsWith('slot')) mm.slot = Number(h.part[4]);
+      return activateCue(row, mm.activate());
+    }, 'click');
   }
   // Gamepad on a menu: D-pad or stick moves, A chooses, B goes back, Start resumes a pause (and chooses
   // on the main menu).
   function menuPad(p) {
     stayPaused();                                   // any press on a menu stops an auto-resume countdown
     if (capturing) { if (p.back) cancelCapture(); return; }
-    if (p.up) menuDo((m) => m.move(-1)); if (p.down) menuDo((m) => m.move(1));
-    if (p.left) menuDo((m) => m.change(-1)); if (p.right) menuDo((m) => m.change(1));
-    if (p.accept || p.fire) menuDo((m) => m.activate());
-    else if (p.back) goBack();
-    else if (p.pause) { if (paused) resume(); else if (activeMenu() === mainMenu) menuDo((m) => m.activate()); }
+    if (p.up) menuDo(moveBy(-1), 'pad'); if (p.down) menuDo(moveBy(1), 'pad');
+    if (p.left) menuDo(changeBy(-1), 'pad'); if (p.right) menuDo(changeBy(1), 'pad');
+    if (p.accept || p.fire) menuDo(activateRow, 'pad');
+    else if (p.back) { if (goBack()) uiCue('back', 'pad'); }
+    else if (p.pause) { if (paused) { resume(); uiCue('back', 'pad'); } else if (activeMenu() === mainMenu) menuDo(activateRow, 'pad'); }
   }
 
   // Gamepad: read every animation frame, whatever the screen.
@@ -644,9 +662,9 @@ export function startApp(data, win = window, soundPack = null) {
     if (screen instanceof MainMenu && screen.demo && !top()) { if (focused && any) mainWake(); input.setPad({}); return; }
     if (scoresUp()) {
       if (focused && any) {
-        if (p.up) scoresDo(() => scoreBoard.scroll(-1), -1); if (p.down) scoresDo(() => scoreBoard.scroll(1), 1);
-        if (p.left) scoresDo(() => scoreBoard.switchTable(-1)); if (p.right) scoresDo(() => scoreBoard.switchTable(1));
-        if (p.back) closeScores(); else screen.wake();
+        if (p.up) scoresDo(() => scoreBoard.scroll(-1), -1, 'pad'); if (p.down) scoresDo(() => scoreBoard.scroll(1), 1, 'pad');
+        if (p.left) scoresDo(() => switchTable(-1), 0, 'pad'); if (p.right) scoresDo(() => switchTable(1), 0, 'pad');
+        if (p.back) closeScores('pad'); else screen.wake();
       }
       input.setPad({});
       return;
@@ -711,41 +729,46 @@ export function startApp(data, win = window, soundPack = null) {
     menuLive.textContent = scoreBoard.describe() + ' Escape goes back.';
     draw();
   }
-  function closeScores() {
+  function closeScores(via = 'key') {
     if (!(screen instanceof MainMenu)) return;
+    uiCue('back', via);
     screen.showMenu();
     menuLive.textContent = 'Main menu. ' + mainMenu.describe();
     draw();
   }
   // step: -1 / 1 for a scroll by one (announce the entry that came into view), else the whole page.
-  function scoresDo(fn, step = 0) {
+  // fn returns true if the list moved (a move sound), 'change' for the other table or a setting.
+  function scoresDo(fn, step = 0, via = 'key') {
     screen.wake();
     const moved = fn();
     if (!scoresUp()) return;
+    if (moved) uiCue(moved === 'change' ? 'change' : 'move', via);
     if (!step) menuLive.textContent = scoreBoard.describe();
     else if (moved) menuLive.textContent = scoreBoard.describeStep(step);
     else menuLive.textContent = step < 0 ? 'Top of the table. ' + scoreBoard.describeStep(-1) : 'End of the table. ' + scoreBoard.describeStep(1);
     draw();
   }
+  const switchTable = (dir) => { scoreBoard.switchTable(dir); return 'change'; };
   function scoresKey(e) {
     const r = menuKeyAction(keyEvent(e), actionForKey(settings.keys, e.code));
     if (r.action === 'browser') return;
     unlockAudio();
     let a = r.action;
+    const via = e.repeat ? 'repeat' : 'key';
     if (a === 'other') {
       const jumps = { PageDown: SCORES_VISIBLE - 1, PageUp: 1 - SCORES_VISIBLE, End: 99, Home: -99 };
       if (e.code === 'KeyQ') a = e.repeat ? 'ignore' : 'back';
-      else if (Object.hasOwn(jumps, e.code)) { e.preventDefault(); scoresDo(() => scoreBoard.scroll(jumps[e.code])); return; }
+      else if (Object.hasOwn(jumps, e.code)) { e.preventDefault(); scoresDo(() => scoreBoard.scroll(jumps[e.code]), 0, via); return; }
     }
     if (r.prevent || a === 'back') e.preventDefault();
     switch (a) {
-      case 'up': scoresDo(() => scoreBoard.scroll(-1), -1); break;
-      case 'down': scoresDo(() => scoreBoard.scroll(1), 1); break;
-      case 'left': scoresDo(() => scoreBoard.switchTable(-1)); break;
-      case 'right': scoresDo(() => scoreBoard.switchTable(1)); break;
+      case 'up': scoresDo(() => scoreBoard.scroll(-1), -1, via); break;
+      case 'down': scoresDo(() => scoreBoard.scroll(1), 1, via); break;
+      case 'left': scoresDo(() => switchTable(-1), 0, via); break;
+      case 'right': scoresDo(() => switchTable(1), 0, via); break;
       case 'back': closeScores(); break;
-      case 'toggle': scoresDo(() => toggleRenderer()); break;
-      case 'volume': scoresDo(() => volumeKey(r.dir)); break;
+      case 'toggle': scoresDo(() => { toggleRenderer(); return 'change'; }, 0, via); break;
+      case 'volume': scoresDo(() => (volumeKey(r.dir) ? 'change' : false), 0, via); break;
       default: screen.wake(); break;
     }
   }
@@ -764,6 +787,13 @@ export function startApp(data, win = window, soundPack = null) {
     const v = settings.masterVolume;
     settings.masterVolume = dir < 0 ? [...VOLUME_STEPS].reverse().find((x) => x < v) ?? 0 : VOLUME_STEPS.find((x) => x > v) ?? 100;
     applySettings();
+    return settings.masterVolume !== v;
+  }
+  // A menu or start-up sound (M6C, audio/uicues.mjs). Nothing plays for a hidden page; the engine
+  // drops whatever cannot play now (sound not started, suspended in the background, muted).
+  function uiCue(name, via = 'key', startup = false, note = null) {
+    if (doc.hidden) { audio.uiTrace.push({ t: null, cue: name, via, result: 'skipped (page hidden)' }); return false; }
+    return audio.cue(name, { via, startup, note });
   }
 
   // ---- drawing --------------------------------------------------------------------------------
@@ -879,6 +909,7 @@ export function startApp(data, win = window, soundPack = null) {
     replay = { seed, startLevel: level, saved: saved ? { ...records.saved[modeName()] } : null, restart: settings.restart, options: { ...screen.options }, optionChanges: [], steps: [], assists: { autofire: settings.autofire },
       scoreTable: records.scores[modeName()].map((e) => ({ ...e })) };   // the table this game was given (it shows the score to beat)
     run = { id: newRunId(), startLevel: saved ? records.saved[modeName()].lvnum : level, level, saved, restart: settings.restart, steps: 0, assisted: settings.autofire !== 'off', ended: false };
+    entranceFor = screen;
     canvas.style.cursor = '';
     resize();
     describe();
@@ -944,6 +975,17 @@ export function startApp(data, win = window, soundPack = null) {
     else if (stepped instanceof MainMenu) brand.step(stepped.brandSource);
     audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this
     audioClock += ticks / 60.15;
+    // M6C: the lightning crack on the step REDUX first draws on this main menu (once: not again when
+    // the mark returns after the settings, High Scores or a demo), and one entrance sound on the step
+    // the game's first field starts to ride in. Due now or never.
+    if (stepped instanceof MainMenu && crackFor !== stepped && brand.lines.length) {
+      crackFor = stepped;
+      uiCue('crack', 'auto', true, { sinceLogo: stepped.sinceLogo, step: stepped.stepCount });
+    }
+    if (stepped === entranceFor) {
+      if (fieldRidingIn(stepped)) { entranceFor = null; uiCue('entrance', 'auto', true, { level: stepped.level.lvNumber, fieldDistance: stepped.fieldDistance, frame: stepped.frameCounter }); }
+      else if (stepped.phase !== 'intro') entranceFor = null;
+    }
     return result;
   }
   function stepOne() {
@@ -1054,7 +1096,7 @@ export function startApp(data, win = window, soundPack = null) {
     if (scoresUp()) {
       e.preventDefault(); unlockAudio(); mainConsumed = true;
       const p = framePoint(e), side = e.button === 0 && scoreBoard.hit(p.x, p.y);
-      if (side) scoresDo(() => scoreBoard.switchTable(side === 'left' ? -1 : 1)); else screen.wake();
+      if (side) scoresDo(() => switchTable(side === 'left' ? -1 : 1), 0, 'click'); else screen.wake();
       return;
     }
     if (screen instanceof MainMenu && screen.demo && !top()) { e.preventDefault(); unlockAudio(); mainConsumed = true; mainWake(); return; }
@@ -1083,9 +1125,9 @@ export function startApp(data, win = window, soundPack = null) {
     if (doc.pointerLockElement === canvas || dragging) input.mouseMove(e.movementX, e.movementY);
   });
   canvas.addEventListener('wheel', (e) => {
-    if (scoresUp()) { e.preventDefault(); if (e.deltaY) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)), Math.sign(e.deltaY)); return; }
+    if (scoresUp()) { e.preventDefault(); if (e.deltaY) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)), Math.sign(e.deltaY), 'wheel'); return; }
     if (screen instanceof MainMenu && screen.demo && !top()) { e.preventDefault(); mainWake(); return; }
-    if (activeMenu()) { e.preventDefault(); if (e.deltaY && !suspendBusy && !capturing) { stayPaused(); menuDo((m) => m.move(Math.sign(e.deltaY))); } return; }
+    if (activeMenu()) { e.preventDefault(); if (e.deltaY && !suspendBusy && !capturing) { stayPaused(); menuDo(moveBy(Math.sign(e.deltaY)), 'wheel'); } return; }
     if (paused || !screen) return;
     e.preventDefault();
     if (!settings.wheel && screen instanceof Game) return;

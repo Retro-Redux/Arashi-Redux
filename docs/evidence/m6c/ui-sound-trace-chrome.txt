@@ -1,0 +1,141 @@
+0.629	crack	auto	missed (locked)	{"sinceLogo":10,"step":11}
+0.633	move	key	played
+1.412	move	key	played
+1.414	move	repeat	skipped (held key)
+1.447	move	repeat	skipped (held key)
+1.478	move	repeat	skipped (held key)
+1.51	move	repeat	skipped (held key)
+1.545	move	key	played
+1.547	move	key	played
+1.549	move	key	played
+1.552	change	key	played
+1.556	change	key	played
+1.557	move	key	played
+1.559	move	key	played
+1.564	confirm	key	played
+1.769	move	key	played
+1.771	move	key	played
+1.774	confirm	key	played
+1.778	move	key	played
+1.78	move	key	played
+1.782	change	key	muted
+1.786	move	key	muted
+1.787	move	key	muted
+1.791	change	key	played
+1.794	move	key	played
+1.798	move	key	played
+1.799	move	key	played
+1.801	move	key	played
+1.803	move	key	played
+1.806	move	key	played
+1.808	change	key	played
+1.809	change	key	played
+1.811	change	key	played
+1.812	change	key	played
+1.814	change	key	played
+1.815	change	key	played
+1.817	change	key	played
+1.819	change	key	played
+1.82	change	key	played
+1.822	change	key	played
+1.823	change	key	played
+1.825	change	key	played
+1.826	change	key	played
+1.827	change	key	played
+1.828	change	key	played
+1.83	change	key	played
+1.831	change	key	played
+1.833	change	key	played
+1.834	change	key	played
+1.835	change	key	muted
+1.839	change	key	played
+1.841	change	key	played
+1.842	change	key	played
+1.844	change	key	played
+1.846	change	key	played
+1.847	change	key	played
+1.848	change	key	played
+1.85	change	key	played
+1.852	change	key	played
+1.853	change	key	played
+1.854	change	key	played
+1.857	change	key	played
+1.858	change	key	played
+1.858	change	key	played
+1.861	change	key	played
+1.862	change	key	played
+1.863	change	key	played
+1.864	change	key	played
+1.864	change	key	played
+1.866	change	key	played
+1.871	back	key	played
+1.879	move	key	played
+1.881	move	key	played
+1.883	move	key	played
+1.885	back	key	played
+2.196	move	hover	played
+2.229	move	hover	skipped (gliding)
+2.246	move	hover	skipped (gliding)
+2.262	move	hover	skipped (gliding)
+2.279	move	hover	skipped (gliding)
+2.296	move	hover	skipped (gliding)
+2.313	move	hover	skipped (gliding)
+2.329	move	hover	played
+2.346	move	hover	skipped (gliding)
+2.362	move	hover	skipped (gliding)
+2.379	move	hover	skipped (gliding)
+2.395	move	hover	skipped (gliding)
+2.413	move	hover	skipped (gliding)
+2.429	move	hover	skipped (gliding)
+2.445	move	hover	skipped (gliding)
+2.463	move	hover	played
+2.495	move	wheel	skipped (gliding)
+2.529	move	wheel	skipped (gliding)
+2.563	move	wheel	skipped (gliding)
+2.596	move	wheel	played
+2.628	move	wheel	skipped (gliding)
+2.662	move	wheel	skipped (gliding)
+2.696	move	wheel	skipped (gliding)
+2.728	move	wheel	played
+2.952	move	hover	played
+2.955	confirm	click	played
+3.055	move	key	played
+3.058	move	key	played
+3.06	move	key	played
+3.066	move	key	played
+3.073	denied	key	played
+3.9	back	key	played
+6.512	entrance	auto	played entrance-warp	{"level":1,"fieldDistance":232,"frame":52}
+9.591	move	key	played
+9.594	move	key	played
+9.597	move	key	played
+9.6	move	key	played
+9.602	move	key	played
+9.605	move	key	played
+9.608	confirm	key	played
+9.611	move	key	played
+9.615	confirm	key	played
+12.229	entrance	auto	played entrance-stab	{"level":1,"fieldDistance":232,"frame":52}
+13.799	move	key	played
+13.803	move	key	played
+13.805	move	key	played
+13.807	move	key	played
+13.81	move	key	played
+13.813	move	key	played
+13.814	move	key	played
+13.816	confirm	key	played
+13.82	move	key	played
+13.823	confirm	key	played
+14.928	crack	auto	played	{"sinceLogo":10,"step":11}
+14.996	move	key	played
+14.998	move	key	played
+15.002	move	key	played
+15.004	confirm	key	played
+15.005	back	key	played
+15.42	move	key	played
+15.423	move	key	played
+15.425	move	key	played
+15.433	confirm	key	played
+15.434	move	key	played
+15.436	change	key	played
+15.438	back	key	played

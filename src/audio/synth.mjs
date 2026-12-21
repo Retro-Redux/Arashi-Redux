@@ -110,10 +110,16 @@ function envelope(points, t) {
 export function renderSound(id, rate = SYNTH_RATE) {
   const recipe = RECIPES[id];
   if (!recipe) return null;
-  const length = Math.round((LENGTHS[id] / SYNTH_RATE) * rate), seconds = length / rate;
+  return renderLayers(id, recipe, Math.round((LENGTHS[id] / SYNTH_RATE) * rate), rate);
+}
+
+// Any recipe (layers as above) as `length` samples at `rate`; `name` seeds its noise. Also used for the
+// menu sounds (uicues.mjs).
+export function renderLayers(name, recipe, length, rate = SYNTH_RATE) {
+  const seconds = length / rate;
   const out = new Float32Array(length);
   recipe.forEach((layer, n) => {
-    let rng = seedOf(id + ':' + n);
+    let rng = seedOf(name + ':' + n);
     const random = () => { rng ^= rng << 13; rng >>>= 0; rng ^= rng >>> 17; rng ^= rng << 5; rng >>>= 0; return rng / 2147483648 - 1; };
     const start = layer.start || 0, end = Math.min(layer.end ?? seconds, seconds), span = end - start;
     const duty = layer.duty ?? 0.5, gain = layer.gain ?? 1, lin = layer.curve === 'lin';

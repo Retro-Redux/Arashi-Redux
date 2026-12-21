@@ -5,6 +5,9 @@
 // direction 2026-12-20: not after the sweep has finished; the two animations overlap). The menu rows
 // are drawn below it by the page (shell/pausemenu.mjs layout); the settings menus and High Scores
 // replace the logo while they are up (views 'settings' and 'scores').
+// Sound (M6C): no Blast as the sweep starts any more; the page plays a short lightning crack on the
+// step REDUX first appears (src/audio/uicues.mjs), once per visit to the menu. A demo still starts with
+// the original's Blast, as on the title.
 // After 10 seconds without a choice a recorded demo plays (the original's four demos, chosen as the
 // title loop chooses them); any click, key or button ends it and the menu returns. A finished demo
 // returns to the menu too.
@@ -87,7 +90,6 @@ export class MainMenu {
     this.dlist.clear();
     if (this.view !== 'menu') { this.idle = 0; return null; }   // reading the tables or the settings is not idling
     if (!this.swept) {
-      if (this.stepCount === 1) this.hitBlast();
       const from = this.dlist.lines.length;
       if (!this.logo.step(this.dlist)) { this.swept = true; this.justSwept = this.stepCount; }
       const l = this.dlist.lines;
