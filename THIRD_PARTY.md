@@ -53,4 +53,16 @@
 ## M5 (release-readiness QA)
 - No new imports. Shell fixes and test scripts are new code for this project (GPL-2.0-only). The WebKit checks used Playwright 1.45.3 from a scratch folder; it is a test tool, not part of the project or the build. The provenance caveats above (original sound samples, resource version 1.1d2) are unchanged and not cleared.
 
+## M6A, M6, M6B (Redux appearances, vector menus)
+- No new imports. The design lab, the real-replay study, the production Redux renderer, its appearances and backdrops, and the vector menus are new code for this project (GPL-2.0-only). The menus' lettering uses the segment tables already listed (ArashiJS).
+
+## M6C (menu sounds)
+- No new imports. The menu sounds and the four entrance sounds are recipes written for this project (GPL-2.0-only). The lightning crack is the first 0.7 s of the active sound set's Blast, faded: with the original sounds, that is the original Blast sample already listed under M3B, with the same provenance risk.
+
+## M7 (presentation)
+- No new imports. The presentation between steps, its measurements and tests are new code for this project (GPL-2.0-only).
+
+## v0.9.0-beta.1
+- The beta adds no imports. The provenance caveats above (original sound samples, resource version 1.1d2) remain open; see docs/RELEASE_v0.9.0-beta.1.md.
+
 Update this register on each import. See docs/LICENSING.md.

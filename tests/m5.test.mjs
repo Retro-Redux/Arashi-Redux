@@ -39,14 +39,14 @@ test('M5: the pages make no network requests of their own and carry their notice
   }
 });
 
-// Since M7 the game page is the M7 candidate: its identity is recorded in docs/M7_PRESENTATION.md (the
-// M6B and M6C documents keep their game pages' identities as records; the M5, M6B, M6C and M7 documents
-// keep the visual lab's, which none of them changes).
-test('M5/M6B/M6C/M7: the candidate identities recorded in the documents are the builds in dist/', () => {
-  for (const [docName, name] of [['docs/M7_PRESENTATION.md', 'dist/index.html'], ['docs/M5_RELEASE_READINESS.md', 'dist/visual-lab.html'], ['docs/M6B_PRODUCTION_REDUX.md', 'dist/visual-lab.html'], ['docs/M6C_AUDIO_POLISH.md', 'dist/visual-lab.html'], ['docs/M7_PRESENTATION.md', 'dist/visual-lab.html']]) {
+// Since v0.9.0-beta.1 the game page is the beta: its identity is recorded in docs/RELEASE_v0.9.0-beta.1.md
+// (the M6B, M6C and M7 documents keep their candidates' game-page identities as records; the M5, M6B, M6C
+// and M7 documents keep the visual lab's, which none of them changes).
+test('M5/M6B/M6C/M7/beta: the identities recorded in the documents are the builds in dist/', () => {
+  for (const [docName, name] of [['docs/RELEASE_v0.9.0-beta.1.md', 'dist/index.html'], ['docs/M5_RELEASE_READINESS.md', 'dist/visual-lab.html'], ['docs/M6B_PRODUCTION_REDUX.md', 'dist/visual-lab.html'], ['docs/M6C_AUDIO_POLISH.md', 'dist/visual-lab.html'], ['docs/M7_PRESENTATION.md', 'dist/visual-lab.html']]) {
     const m = read(docName).match(new RegExp('`' + name.replace('.', '\\.') + '`[^\\n]*?`([0-9a-f]{64})`'));
     assert.ok(m, docName + ': ' + name + ' has a recorded SHA-256');
     assert.equal(m[1], sha256(read(name)), docName + ': ' + name + ': the recorded SHA-256 is the file in dist/ (update the document when the build changes)');
   }
-  assert.ok(read('dist/index.html').includes('M7 candidate build · not a release'), 'the page says it is the M7 candidate, not a release');
+  assert.ok(read('dist/index.html').includes('v0.9.0-beta.1 · beta'), 'the page names its version and says it is a beta');
 });

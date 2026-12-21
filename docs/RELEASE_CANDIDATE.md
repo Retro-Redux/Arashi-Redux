@@ -1,5 +1,7 @@
 # Release candidate: M0–M6C integrated on `main`
 
+> **Superseded.** M7 followed, and the beta `v0.9.0-beta.1` is recorded in [RELEASE_v0.9.0-beta.1.md](RELEASE_v0.9.0-beta.1.md). This record is kept as it was.
+
 Owner: Nate. PMO: ChatGPT. The owner accepted M6C at `c381442` on 2026-12-21, and M0–M6C were integrated into `main` the same day. The owner then made one correction directly on `main` (REDUX timing, below). **This is a release candidate, not a release.**
 - Nothing is tagged and nothing is deployed.
 - The public preview (`preview` branch, the GitHub Pages source) is unchanged at `0a5331c`.
