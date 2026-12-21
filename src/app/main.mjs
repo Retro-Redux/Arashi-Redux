@@ -35,6 +35,7 @@ import { AudioEngine } from '../audio/engine.mjs';
 import { originalSounds } from '../audio/originals.mjs';
 import { renderSound } from '../audio/synth.mjs';
 import { fieldRidingIn } from '../audio/uicues.mjs';
+import { Presenter, Cadence, PresentStats, previewRawpos, pictureSignature, PRESENT_MODES, PRESENT_NAMES, presentMode } from '../render/present.mjs';
 
 const TICK_MS = 1000 / 60.15;                    // one Macintosh tick
 const MAX_STEPS_PER_FRAME = 8;                   // a longer stall is dropped, not replayed
@@ -71,6 +72,10 @@ export function startApp(data, win = window, soundPack = null) {
   const display = new ProductionDisplay({ createCanvas, prefersReducedMotion: systemReducedMotion });
   const frameBudget = new FrameBudget();
   let budgetLast = null;
+  // M7: how the picture is presented between steps (render/present.mjs). The step timing is untouched.
+  const presenter = new Presenter(), cadence = new Cadence(), pstats = new PresentStats();
+  presenter.mode = presentMode(params.get('present'));
+  let lastFrameAt = null, advancedPending = false, statsBox = null, statsShownAt = 0;
   // The Arashi Redux mark under the logo (title treatment B, owner choice 2026-12-15): always, since the
   // menus are the game's identity (the other treatments were retired with the options window).
   const brand = new TitleBrand('outline');
@@ -832,7 +837,47 @@ export function startApp(data, win = window, soundPack = null) {
   const menuScreen = (sc) => (sc instanceof MainMenu ? !sc.demo : sc instanceof LevelSelect || sc instanceof GameOver);
   // The whole picture: the screen, the title mark, the menu that is up and the toast. look ('classic' or
   // 'A' / 'B' / 'C'): draw the screen as that renderer (evidence), else as its kind wants it.
-  function drawOn(c, { advanced = false, look = null, menus: withMenus = true } = {}) {
+  // M7: the fraction of the current step that has passed (0 just after a step, towards 1 when the next
+  // is due); 0 whenever the screen is not running, so a pause shows the game exactly as it is.
+  function presentAlpha(now) {
+    if (!screen || !running() || last === null) return 0;
+    return Math.min(0.999, Math.max(0, (acc + (now - last)) / (screen.stepTicks() * TICK_MS)));
+  }
+  // The record the next real step would get if nothing else happened first (the twin's step; the mouse
+  // preview). Only a real step takes input.
+  function nextRecord() {
+    const r = input.peek();
+    if (!settings.wheel) r.wheel = 0;
+    return r;
+  }
+  // The shell backdrop moves on its own (a Redux backdrop with motion): worth a frame between steps.
+  const backdropMoves = () => display.reduxBackground !== 'black' && !display.reduxOptions().reduced && display.reduxOptions().backgroundMotion > 0;
+  // The screen as presented now, for display.draw (null: draw it as it is).
+  function presentedView(now) {
+    if (presenter.mode === 'step' || !screen || !running()) return null;   // paused or under a menu: the game as it is
+    const alpha = presentAlpha(now), game = ProductionDisplay.gameOf(screen);
+    if (!game) {
+      if (!alpha || !backdropMoves()) return null;
+      const v = Object.create(screen), k = presenter.mode === 'interp' ? alpha - 1 : alpha;
+      if (typeof screen.stepCount === 'number') v.stepCount = screen.stepCount + k;
+      return { screen: v, game: null, trace: null, offset: k };
+    }
+    const mouse = presenter.mode === 'smooth' && game === screen && running() && !top() ? previewRawpos(game, nextRecord()) : null;
+    const f = presenter.frame(game, alpha, mouse);
+    if (!f) return null;
+    let v = f.game;
+    if (game !== screen) { v = Object.create(screen); v.demo = f.game; if (typeof screen.stepCount === 'number') v.stepCount = screen.stepCount + f.offset; }
+    return { screen: v, game: f.game, trace: f.trace, offset: f.offset, ship: f.ship };
+  }
+  // The ship as drawn (its outline in the presented display list), for the mouse-to-ship latency.
+  function shipSignature(g) {
+    const pa = presenter.live(screen) && presenter.cur.trace ? presenter.cur.trace.actors.find((a) => a.kind === 'Player') : null;
+    if (!pa) return g.hero.rawpos;
+    let h = 0;
+    for (let i = pa.start; i < pa.end; i++) h += g.dl.lines[i] * ((i % 7) + 1);
+    return h;
+  }
+  function drawOn(c, { advanced = false, look = null, menus: withMenus = true, now = win.performance.now() } = {}) {
     const appearance = look && look !== 'classic' ? look : settings.appearance;
     if (gate) {                                    // the start prompt alone, dead centre, on the menu's backdrop
       display.draw(c, screen, { overlay: null, advanced, as: 'redux', appearance });
@@ -843,7 +888,10 @@ export function startApp(data, win = window, soundPack = null) {
     }
     if (screen) {
       const as = look ? (look === 'classic' ? 'classic' : 'redux') : menuScreen(screen) ? 'redux' : undefined;
-      display.draw(c, screen, { overlay: screen instanceof TitleSequence || (screen instanceof MainMenu && !screen.demo && screen.view === 'menu') ? brand.lines : null, advanced, as, appearance: look ? appearance : as === 'redux' ? settings.appearance : undefined });
+      const view = look ? null : presentedView(now);
+      display.draw(c, screen, { overlay: screen instanceof TitleSequence || (screen instanceof MainMenu && !screen.demo && screen.view === 'menu') ? brand.lines : null, advanced, as, appearance: look ? appearance : as === 'redux' ? settings.appearance : undefined, view });
+      if (!look && screen instanceof Game) pstats.ship(screen, shipSignature(view ? view.game : screen), now);
+      if (!look && pstats.sampling) pstats.lastSig = pictureSignature(view ? view.screen : screen);
     } else { c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#000'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); }
     if (!withMenus) return;
     const m = activeMenu();
@@ -997,8 +1045,10 @@ export function startApp(data, win = window, soundPack = null) {
 
   // One step of whichever screen is up. Inputs that only mean "a press happened" are consumed here.
   function stepScreen() {
-    const stepped = screen, ticks = screen.stepTicks();
+    const stepped = screen, ticks = screen.stepTicks(), watched = ProductionDisplay.gameOf(stepped), frameBefore = watched ? watched.frameCounter : null;
     const result = display.track(stepped, stepOne);
+    // M7: what this step drew, for the frames presented until the next one (never read by the game).
+    if (watched && watched.frameCounter !== frameBefore) presenter.stepped(watched, display.studyTrace);
     if (stepped instanceof TitleSequence) brand.step(stepped.demo ? null : stepped);
     else if (stepped instanceof MainMenu) brand.step(stepped.brandSource);
     audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this
@@ -1083,27 +1133,79 @@ export function startApp(data, win = window, soundPack = null) {
   // The main menu keeps running under its settings menus (no logo, no demo countdown); anything else
   // stops while a menu is up.
   const running = () => !!screen && !paused && !gate && (!top() || screen instanceof MainMenu);
+  // The step timing below is unchanged by M7: the same accumulator, the same steps at the same moments.
+  // What M7 adds is only when the picture is drawn: in 'step', on the frames that took a step (as
+  // before); in 'smooth' and 'interp', on every display frame the cadence allows while something moves.
   function frame(now) {
     pollPad();
+    const dt = lastFrameAt === null ? 0 : now - lastFrameAt;
+    lastFrameAt = now;
+    let steps = 0, drawn = false, cost = 0;
     if (running()) {
       if (last === null) last = now;
       acc += now - last;
       last = now;
-      let steps = 0;
       while (running() && acc >= screen.stepTicks() * TICK_MS && steps < MAX_STEPS_PER_FRAME) {
         acc -= screen.stepTicks() * TICK_MS;
         steps++;
         if (stepScreen() === 'stop') break;
       }
       if (steps >= MAX_STEPS_PER_FRAME) acc = 0;
-      if (steps) { draw(true); showInfo(); }
+      if (presenter.mode === 'step') {
+        if (steps) { const t0 = win.performance.now(); draw(true); cost = win.performance.now() - t0; drawn = true; showInfo(); }
+      } else {
+        if (steps) { advancedPending = true; if (presenter.mode === 'smooth' && running()) presenter.speculate(nextRecord()); }
+        const due = cadence.tick(dt), moving = !!ProductionDisplay.gameOf(screen) || backdropMoves();
+        if (cadence.stepLocked ? advancedPending : due && (moving || advancedPending)) {
+          const t0 = win.performance.now();
+          drawOn(ctx, { advanced: advancedPending, now });
+          cost = win.performance.now() - t0; drawn = true; advancedPending = false;
+          cadence.drew(cost);
+        }
+        if (steps) showInfo();
+      }
       // Decorative fallback: the frame interval while a Redux appearance runs (never the game's speed).
       if (screen instanceof Game && display.reduxShown && settings.decorFallback === 'auto' && budgetLast !== null && frameBudget.feed(now - budgetLast)) {
         display.lite = true; showToast('Redux decorations lightened for speed');
       }
       budgetLast = now;
     } else { budgetLast = null; frameBudget.reset(); }
+    pstats.frame(now, drawn, cost, steps, drawn && pstats.sampling ? pstats.lastSig : null);
+    if (statsBox && now - statsShownAt > 250) { statsShownAt = now; showStats(); }
     win.requestAnimationFrame(frame);
+  }
+
+  // M7 comparison tool: F9 cycles the presentation (20 Hz original, Smooth, Interpolated), F10 shows
+  // the frame pacing and input latency measured on this page. Neither is stored or bound to anything.
+  function cyclePresent() {
+    const mode = PRESENT_MODES[(PRESENT_MODES.indexOf(presenter.mode) + 1) % PRESENT_MODES.length];
+    setPresent(mode);
+    showToast('Presentation: ' + PRESENT_NAMES[mode]);
+  }
+  function setPresent(mode) {
+    presenter.mode = presentMode(mode);
+    presenter.next = null; presenter.pairNext = null; presenter.pairPrev = null;
+    if (presenter.mode === 'smooth' && running()) presenter.speculate(nextRecord());
+    cadence.reset(); pstats.clear(); advancedPending = false;
+    draw();
+  }
+  function toggleStats() {
+    if (statsBox) { statsBox.remove(); statsBox = null; return; }
+    statsBox = doc.createElement('div');
+    statsBox.id = 'present-stats';
+    statsBox.setAttribute('aria-hidden', 'true');
+    Object.assign(statsBox.style, { position: 'fixed', left: '8px', top: '8px', zIndex: 20, pointerEvents: 'none', font: '12px/1.4 ui-monospace, Menlo, monospace', color: '#9fe', background: 'rgba(0,0,0,0.72)', padding: '6px 8px', whiteSpace: 'pre', borderRadius: '4px' });
+    doc.body.appendChild(statsBox);
+    showStats();
+  }
+  function showStats() {
+    const s = pstats.summary(), f = (v, d = 1) => (v === null || v === undefined ? '-' : v.toFixed(d));
+    statsBox.textContent = `${PRESENT_NAMES[presenter.mode]}  (F9 switches, F10 hides)\n`
+      + `display ${f(1000 / cadence.refreshMs, 0)} Hz, drawing ${cadence.stepLocked ? 'once a game step (too slow for more)' : cadence.divisor === 1 ? 'every frame' : 'every ' + cadence.divisor + ' frames'}\n`
+      + `pictures ${f(s.fps)}/s, game steps ${f(s.stepsPerSecond, 2)}/s\n`
+      + `gap between pictures ${f(s.gapMean)} ms (sd ${f(s.gapSd)}, p95 ${f(s.gapP95)}, max ${f(s.gapMax)})\n`
+      + `draw cost p50 ${f(s.costP50)} ms, p95 ${f(s.costP95)} ms\n`
+      + `mouse to ship p50 ${f(s.latencyP50)} ms, p95 ${f(s.latencyP95)} ms (${s.latencyN} moves)`;
   }
 
   // ---- controls -------------------------------------------------------------------------------
@@ -1151,7 +1253,10 @@ export function startApp(data, win = window, soundPack = null) {
       return;
     }
     if (paused || !screen) return;
-    if (doc.pointerLockElement === canvas || dragging) input.mouseMove(e.movementX, e.movementY);
+    if (doc.pointerLockElement === canvas || dragging) {
+      input.mouseMove(e.movementX, e.movementY);
+      if (screen instanceof Game && (e.movementX || e.movementY)) pstats.input(e.timeStamp);
+    }
   });
   canvas.addEventListener('wheel', (e) => {
     if (scoresUp()) { e.preventDefault(); if (e.deltaY) scoresDo(() => scoreBoard.scroll(Math.sign(e.deltaY)), Math.sign(e.deltaY), 'wheel'); return; }
@@ -1171,6 +1276,10 @@ export function startApp(data, win = window, soundPack = null) {
     // A page control below the playfield (the credits button) has the keyboard focus: its keys are its own.
     if (e.target && e.target !== canvas && e.target.closest && e.target.closest('footer')) return;
     if (e.key === 'Meta') input.releaseKeys();      // macOS: no key-up arrives for keys let go while Cmd is down
+    // M7 comparison tool: F9 and F10 are reserved keys (never bound), so they never reach a game action.
+    if ((e.code === 'F9' || e.code === 'F10') && !(e.ctrlKey || e.altKey || e.metaKey) && !capturing) {
+      e.preventDefault(); if (!e.repeat) { if (e.code === 'F9') cyclePresent(); else toggleStats(); } return;
+    }
     if (gate) {                                     // any key but browser shortcuts, modifiers and Tab
       if (e.ctrlKey || e.altKey || e.metaKey || ['Meta', 'Control', 'Alt', 'Shift', 'Tab', 'CapsLock'].includes(e.key)) return;
       e.preventDefault(); if (!e.repeat) passGate(); return;
@@ -1256,6 +1365,13 @@ export function startApp(data, win = window, soundPack = null) {
     get audioClock() { return audioClock; },
     get brand() { return brand; },
     records, settings, review, input, pause, audio, display, storageProblems: storage.problems, toggleRenderer, frameBudget, openSettings,
+    // M7: the presentation, its measurements, and the step state they are measured against.
+    present: {
+      get mode() { return presenter.mode; }, set: setPresent, cycle: cyclePresent, toggleStats,
+      stats: () => pstats.summary(), clear: () => pstats.clear(), sample: (on = true) => { pstats.sampling = on; }, get divisor() { return cadence.stepLocked ? 'step' : cadence.divisor; }, get refreshMs() { return cadence.refreshMs; },
+      alpha: () => presentAlpha(win.performance.now()), view: () => { const v = presentedView(win.performance.now()); return v ? { offset: v.offset, ship: v.ship ?? null, lines: v.game ? Array.from(v.game.dl.lines) : null } : null; },
+      get live() { return screen instanceof Game ? presenter.live(screen) : null; }, get speculated() { return !!presenter.next; },
+    },
     get storageNote() { return storageNote(); },
     // Evidence (tools/m6b-capture.mjs): the current screen drawn into another canvas as a given look.
     drawTo: (canvas, look, menus = true) => { drawOn(canvas.getContext('2d'), { look, menus }); },

@@ -95,6 +95,15 @@ export class InputState {
   padZap() { this.zap = true; }
   padFirePress() { if (this.autofire === 'toggle') this.autofireOn = !this.autofireOn; }
 
+  // The record take() would return now, without taking anything (M7: the twin's next step and the
+  // ship's mouse preview read it; only a real step takes input).
+  peek() {
+    const kept = [this.mx, this.my, this.wheel, this.buttonDown, this.zap];
+    const r = this.take();
+    [this.mx, this.my, this.wheel, this.buttonDown, this.zap] = kept;
+    return r;
+  }
+
   // The input record for one simulation step. Whole pixels and substeps go to the game; the
   // fractions stay here. Press events are delivered once.
   take() {

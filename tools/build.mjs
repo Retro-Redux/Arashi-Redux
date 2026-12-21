@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const PAGES = {
-  'dist/index.html': { entry: 'src/app/main.mjs', page: 'tools/page.html', title: 'M6C candidate (Classic and Redux, menu sounds)', start: 'startApp(ARASHI_DATA, window, ARASHI_SOUNDS);', sounds: true },
+  'dist/index.html': { entry: 'src/app/main.mjs', page: 'tools/page.html', title: 'M7 candidate (Classic and Redux, smooth presentation)', start: 'startApp(ARASHI_DATA, window, ARASHI_SOUNDS);', sounds: true },
   'dist/visual-lab.html': { entry: 'src/lab/lab.mjs', page: 'tools/lab.html', title: 'visual lab (M3C)', start: 'startLab(ARASHI_DATA, window);', sounds: false },
   'dist/m6a-lab.html': { entry: 'src/lab/m6a.mjs', page: 'tools/m6a-lab.html', title: 'M6A reactive vector design lab (prototype for owner review)', start: 'startM6aLab(ARASHI_DATA, window);', sounds: false },
   'dist/redux-study.html': { entry: 'src/lab/redux-study.mjs', page: 'tools/redux-study.html', title: 'Real replay Redux visual study (review only)', start: 'startReduxStudy(ARASHI_DATA, window);', sounds: false },

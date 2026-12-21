@@ -39,5 +39,7 @@ M6B (docs/M6B_PRODUCTION_REDUX.md): the game opens on a vector main menu (Start 
 
 M6C (docs/M6C_AUDIO_POLISH.md): short, quiet arcade sounds for the vector menus (move, value change, confirm, back, disabled), a lightning crack as REDUX first appears on the main menu, and one of four sounds as the first field of a game rides in. Nothing else changes.
 
+M7 (docs/M7_PRESENTATION.md): the picture is drawn on every display frame instead of only when the game steps, so motion is smooth at 60 Hz and higher refresh rates, and the ship answers the mouse on the next display frame. The game still steps 20.05 times a second with the same rules, timing, scores and replays. F9 switches between the original 20 Hz presentation, Smooth and Interpolated for comparison (or `?present=step|smooth|interp`); F10 shows the measured frame pacing and input latency.
+
 ## PMO operating cadence (owner-approved)
 Continue routine research, implementation, testing, documentation and review without requesting permission at each checkpoint. Stop for owner decisions, visual/play-feel acceptance where human judgment is required, or genuine blockers. Never imply unattended/background execution. Keep review branches and evidence current; no release/deployment without authorization.

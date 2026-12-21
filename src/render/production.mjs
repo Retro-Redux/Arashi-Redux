@@ -93,18 +93,28 @@ export class ProductionDisplay extends Display {
   }
 
   // details: overlay (title branding), advanced (a step was taken), as: force 'classic' or 'redux' for one
-  // draw (the settings preview), appearance: likewise.
+  // draw (the settings preview), appearance: likewise. view (M7, render/present.mjs): the screen as
+  // presented between two steps ({ screen, game, trace, offset }), or none: the screen as it is.
+  // A view only moves coordinates (and the decoration clock); the watched history stays the real one.
   draw(ctx, screen, details = {}) {
+    const view = details.view || null;
     const shown = details.as || this.renderer;
-    if (shown !== 'redux') return super.draw(ctx, screen, details);
+    if (shown !== 'redux') return super.draw(ctx, view ? view.screen : screen, details);
     const appearance = details.appearance || this.appearance;
     const o = this.reduxOptions(appearance), game = ProductionDisplay.gameOf(screen);
-    if (!game) { drawStudyShell(ctx, screen, o, appearance, details.overlay || null); return; }
+    if (!game) { drawStudyShell(ctx, view ? view.screen : screen, o, appearance, details.overlay || null); return; }
     this.ensureStudy(game);
     this.studyRenderer.studyStyle = appearance;
     if (this.reducingFlashes) { this.flash.setMode(this.flashMode); o.displayPalette = this.flash.apply(screenPalette(game), game, details.advanced !== false); }
     else this.flash.shown = null;
-    this.studyRenderer.drawStudy(ctx, game, this.studyTrace, o);
+    if (!view || !view.game) { this.studyRenderer.drawStudy(ctx, game, this.studyTrace, o); return; }
+    // Debris, hit glows and the zap cascade age by the same fraction of a step as the picture; their
+    // ages are put back exactly after the frame.
+    const r = this.studyRenderer, aged = [...r.particles, ...r.recent], ages = aged.map((p) => p.age), zapAge = r.zapAge;
+    for (const p of aged) p.age = Math.max(0, p.age + view.offset);
+    r.zapAge = Math.max(0, zapAge + view.offset);
+    try { r.drawStudy(ctx, view.game, view.trace, o); }
+    finally { aged.forEach((p, i) => { p.age = ages[i]; }); r.zapAge = zapAge; }
   }
 
   // The pause menu (shell/pausemenu.mjs) over the frame just drawn: the field dimmed, then the menu's
