@@ -134,7 +134,7 @@ test('M7: presented frames keep the current step\'s structure; smooth runs from 
     }
     prev = cur;
   }
-  assert.ok(checked > 10000, 'paired lines checked: ' + checked);
+  assert.ok(checked > 5000, 'paired lines checked: ' + checked);
 });
 
 test('M7: pairing follows the objects: shots outwards in their lane, the entrance field line for line, stars along their rays', () => {
@@ -291,4 +291,201 @@ test('M7: the page: F9 cycles the presentation and F10 the measurements (reserve
   assert.ok(main.includes('const TICK_MS = 1000 / 60.15;') && main.includes('const MAX_STEPS_PER_FRAME = 8;'));
   assert.ok(main.includes('while (running() && acc >= screen.stepTicks() * TICK_MS && steps < MAX_STEPS_PER_FRAME) {\n        acc -= screen.stepTicks() * TICK_MS;'));
   assert.ok(DEPTH > 0);
+});
+
+// ---- M7 follow-up (PMO 2026-12-21): enemies stopping the ship, and pairing by object ----------------
+import { FlipMask, PlasMask, FuseMask, PulsMask, SpikeMask, HeroDropping } from '../src/core/game.mjs';
+import { Identity, previewShip, actorKey } from '../src/render/present.mjs';
+import { clearRoster, placeFlipper, ACTIVE as FLIPPER_ACTIVE } from './helpers.mjs';
+
+// A step watched by an Identity, as the page watches its real steps; returns its record.
+function watchedStep(g, identity, input) {
+  let trace = null;
+  const { ids, grid } = identity.step(g, () => { trace = studyStep({ game: g, step: () => g.step(input) }); });
+  return stepRecord(g, trace, ids, grid);
+}
+function inPlay(level, seed = 21) {
+  const g = new Game(data, { seed, startLevel: level });
+  while (g.phase !== 'play') g.step();
+  return g;
+}
+
+test('M7: the mouse preview stops the ship where an enemy stops it (held lane edges and lanes), exactly as the next step draws it', () => {
+  // Naturally, across levels: every steered step, the previewed ship is the one the next step draws.
+  let steered = 0, blocked = 0;
+  for (const level of [5, 9, 13, 17, 22, 28, 33]) for (const seed of [3, 8, 13]) {
+    const g = new Game(data, { seed, startLevel: level });
+    for (let t = 0; t < 1500 && g.phase !== 'over'; t++) {
+      const input = mouseOnly(t), pv = previewShip(g, input);
+      let trace = null;
+      if (pv) {
+        trace = studyStep({ game: g, step: () => g.step(input) });
+        steered++;
+        if (pv.lane !== pv.raw >> 3) blocked++;
+        assert.deepEqual([pv.raw, pv.lane], [g.hero.rawpos, g.hero.lane], `level ${level} seed ${seed} step ${t}: the preview is the game's next ship`);
+        const pa = trace.actors.find((a) => a.kind === 'Player');
+        if (pa && g.hero.dropdepth === 0) assert.deepEqual(shipLines(g, pv.raw, pa.lines[4], pv.lane).outline, g.dl.lines.slice(pa.start, pa.end), 'and is drawn as the game draws it');
+      } else g.step(input);
+    }
+  }
+  assert.ok(steered > 8000 && blocked > 5, `steered ${steered}, stopped by an enemy ${blocked}`);
+  // Every kind of hold, both directions, on a closed and an open field: held between steps as the enemies
+  // leave them, then the real step.
+  let open = null;
+  for (let level = 1; level <= 16 && !open; level++) { const g = inPlay(level); if (!g.grid.wraps) open = level; }
+  assert.ok(open, 'an open field exists');
+  let cases = 0;
+  for (const level of [1, open]) for (const mask of [FlipMask, PlasMask, FuseMask, PulsMask, SpikeMask]) for (const mx of [-60, 60]) for (const where of ['edge', 'lane']) {
+    const g = inPlay(level);
+    clearRoster(g);
+    g.level.totalCount = 99;                                                     // the level stays open
+    for (let t = 0; t < 30; t++) g.step(emptyInput());
+    const mid = g.grid.numsegs >> 1;                                             // the ship mid-field, room both ways
+    Object.assign(g.hero, { rawpos: mid * 8 + 3, lane: mid, oldlane: mid });
+    for (let i = 0; i < g.grid.numsegs + 1; i++) { g.hero.lanestat[i] = 0; g.hero.segmstat[i] = 0; }
+    const input = { ...emptyInput(), mx }, free = previewShip(g, input);
+    if (!free || free.lane === g.hero.lane) continue;                            // at the end of an open field
+    const H = g.hero, n = g.grid.numsegs, step = (free.lane - H.lane + n) % n <= n / 2 ? 1 : -1;   // the way the ship would go
+    const next = (H.oldlane + step + n) % n;
+    if (where === 'edge') H.segmstat[step > 0 ? H.oldlane + 1 : H.oldlane] = mask; else H.lanestat[next] = mask;
+    const pv = previewShip(g, input), lane0 = H.lane;
+    const trace = studyStep({ game: g, step: () => g.step(input) });
+    assert.ok(pv, 'a preview');
+    assert.deepEqual([pv.raw, pv.lane], [g.hero.rawpos, g.hero.lane], `level ${level} mask ${mask} mx ${mx} ${where}: the ship stops where the game stops it`);
+    assert.equal(pv.lane, where === 'edge' ? lane0 : next, 'held edge: it stays; held lane: it moves into it and is caught there');
+    const pa = trace.actors.find((a) => a.kind === 'Player');
+    if (pa) assert.deepEqual(shipLines(g, pv.raw, pa.lines[4], pv.lane).outline, g.dl.lines.slice(pa.start, pa.end));
+    cases++;
+  }
+  assert.equal(cases, 40, 'held cases checked: every hold, both ways, closed and open field');
+  // Caught in its own lane: no preview (the mouse cannot move it); the step decides.
+  const g = inPlay(3);
+  clearRoster(g);
+  for (let t = 0; t < 30; t++) g.step(emptyInput());
+  g.hero.lanestat[g.hero.oldlane] = FlipMask;
+  const lane = g.hero.lane;
+  assert.equal(previewShip(g, { ...emptyInput(), mx: 60 }), null, 'caught where it stands: no preview');
+  g.step({ ...emptyInput(), mx: 60 });
+  assert.equal(g.hero.lane, lane, 'and the game keeps it there');
+});
+
+test('M7: every enemy, shot and plasma bolt is known by its own object; objects pair only with themselves, whatever their shape does', () => {
+  let actors = 0, paired = 0, resized = 0;
+  for (const level of [1, 6, 9, 17, 22, 33]) {
+    const g = new Game(data, { seed: 3, startLevel: level }), plain = new Game(data, { seed: 3, startLevel: level }), identity = new Identity();
+    for (let t = 0; t < 1400 && g.phase !== 'over'; t++) {
+      const cur = watchedStep(g, identity, scripted(t));
+      plain.step(scripted(t));
+      assert.equal(stateHash(g), stateHash(plain), `level ${level} step ${t}: watching which object draws what changes nothing`);
+      const next = speculate(g, scripted(t + 1), identity);
+      if (!next) break;
+      const p = pairRecords(cur, next, { dir: 1 });
+      const nextIds = new Map(next.trace.actors.map((b, j) => [next.ids.get(actorKey(b)), j]));
+      const seen = new Set();
+      cur.trace.actors.forEach((a, i) => {
+        if (a.kind === 'Player') return;
+        actors++;
+        const id = cur.ids.get(actorKey(a));
+        assert.ok(id !== undefined, `level ${level} step ${t}: every ${a.kind} is known`);
+        assert.ok(!seen.has(id), 'by its own identity'); seen.add(id);
+        const j = p.actors[i];
+        if (j >= 0) { paired++; assert.equal(next.ids.get(actorKey(next.trace.actors[j])), id, 'paired only with itself'); }
+        else if (nextIds.has(id) && next.trace.actors[nextIds.get(id)].kind === a.kind) {
+          const b = next.trace.actors[nextIds.get(id)], c0 = [0, 0], c1 = [0, 0];
+          assert.fail(`level ${level} step ${t}: ${id} is in both steps but not paired (${a.end - a.start}/${b.end - b.start} lines, ${a.spotEnd - a.spot}/${b.spotEnd - b.spot} spots) ${c0}${c1}`);
+        }
+        if (p.shift.has(i)) {
+          resized++;
+          // Moved as a whole: every point of its shape moves by the same amount, half way at u = 0.5.
+          const b = blend(cur, next, p, 0.5), m = p.shift.get(i);
+          for (let k = a.spot; k < a.spotEnd; k += 3) assert.ok(Math.abs(b.dl.spots[k] - cur.dl.spots[k] - m.dx / 2) < 1e-9 && Math.abs(b.dl.spots[k + 1] - cur.dl.spots[k + 1] - m.dy / 2) < 1e-9);
+        }
+      });
+    }
+  }
+  assert.ok(actors > 40000 && paired > 0.9 * actors && resized > 100, `actors ${actors}, paired ${paired}, moved as a whole ${resized}`);
+});
+
+test('M7: a slot reused for a new enemy is a new object: it never slides from the enemy that died there', () => {
+  const g = inPlay(3), identity = new Identity();
+  clearRoster(g);
+  placeFlipper(g, { vertex: 4, depth: 40, slot: 0 });
+  const flipperOf = (rec) => rec.trace.actors.find((a) => a.kind === 'Flipper');
+  let rec = watchedStep(g, identity, emptyInput());
+  const oldId = rec.ids.get(actorKey(flipperOf(rec)));
+  assert.ok(oldId.startsWith('Flipper0.'));
+  rec = watchedStep(g, identity, emptyInput());
+  assert.equal(rec.ids.get(actorKey(flipperOf(rec))), oldId, 'the same flipper a step later: the same object');
+  const lastOld = rec;
+  // It dies, and slot 0 is taken by a new flipper (it arrives as a star, then rides the field).
+  g.flippers[0].state = 1; g.activeFlippers--;
+  g.createNewFlipper();
+  assert.equal(g.flippers.indexOf(g.flippers.find((f) => f.state !== 1)), 0, 'slot 0 is reused');
+  let first = null;
+  for (let t = 0; t < 400 && !first; t++) { const r = watchedStep(g, identity, emptyInput()); if (flipperOf(r)) first = r; }
+  assert.ok(first, 'the new flipper is drawn');
+  const newId = first.ids.get(actorKey(flipperOf(first)));
+  assert.ok(newId.startsWith('Flipper0.') && newId !== oldId, `a new object in the same slot (${oldId} → ${newId})`);
+  assert.equal(pairRecords(first, lastOld, { dir: -1 }).actors[first.trace.actors.indexOf(flipperOf(first))], -1, 'never paired with the one that died');
+});
+
+test('M7: enemies destroyed by the next step stay exactly where they are until it is taken (a superzap: nothing slides)', () => {
+  const g = new Game(data, { seed: 3, startLevel: 6 }), identity = new Identity();
+  let t = 0, cur = null;
+  for (; t < 3000; t++) {
+    cur = watchedStep(g, identity, { ...emptyInput(), mx: Math.round(Math.sin(t / 9) * 6) });
+    if (g.phase === 'play' && g.level.plSuperZaps > 0 && cur.trace.actors.filter((a) => a.kind === 'Flipper' || a.kind === 'Tanker').length >= 3) break;
+  }
+  const zap = speculate(g, { ...emptyInput(), zap: true }, identity), p = pairRecords(cur, zap, { dir: 1 }), b = blend(cur, zap, p, 0.8);
+  let enemies = 0;
+  cur.trace.actors.forEach((a, i) => {
+    if (a.kind !== 'Flipper' && a.kind !== 'Tanker') return;
+    enemies++;
+    const id = cur.ids.get(actorKey(a)), survives = zap.trace.actors.some((x) => zap.ids.get(actorKey(x)) === id);
+    if (!survives) {
+      assert.equal(p.actors[i], -1, id + ' is destroyed: no partner');
+      assert.deepEqual(b.dl.lines.slice(a.start, a.end), cur.dl.lines.slice(a.start, a.end), id + ' stays exactly where it is drawn');
+    }
+  });
+  assert.ok(enemies >= 3, 'enemies on the field: ' + enemies);
+});
+
+test('M7: nothing pairs across a new level, and loose lines never pair across a change of phase', () => {
+  const g = new Game(data, { seed: 5, startLevel: 1 }), identity = new Identity();
+  let crossings = 0, phaseChanges = 0;
+  for (let t = 0; t < 6000 && g.phase !== 'over' && crossings < 2; t++) {
+    const cur = watchedStep(g, identity, scripted(t)), next = speculate(g, scripted(t + 1), identity);
+    if (!next) break;
+    const p = pairRecords(cur, next, { dir: 1, player: true });
+    if (next.grid !== cur.grid) {                                                // drawn on different fields
+      crossings++;
+      assert.ok([...p.lines, ...p.spots, ...p.actors, ...p.statics].every((x) => x === -1), `step ${t}: a new field: nothing pairs`);
+    } else if (next.phase !== cur.phase) {
+      phaseChanges++;
+      const owned = new Set();
+      for (const a of cur.trace.actors) for (let i = a.start / 5; i < a.end / 5 + 2; i++) owned.add(i);
+      for (const f of cur.trace.fields) for (let i = f.start / 5; i < f.end / 5; i++) owned.add(i);
+      for (let i = 0; i < p.lines.length; i++) if (!owned.has(i)) assert.equal(p.lines[i], -1, `step ${t} ${cur.phase} → ${next.phase}: a loose line stays`);
+    }
+  }
+  assert.ok(crossings >= 1 && phaseChanges >= 2, `new fields ${crossings}, phase changes ${phaseChanges}`);
+});
+
+test('M7: a ship falling down its lane moves smoothly; a ship being steered is never slid between lanes', () => {
+  const g = inPlay(3), p = Object.assign(new Presenter(), { mode: 'smooth' });
+  clearRoster(g);
+  for (let t = 0; t < 30; t++) g.step(emptyInput());
+  g.hero.lanestat[g.hero.oldlane] = FlipMask;                                   // a flipper takes the ship
+  let falling = 0;
+  for (let t = 0; t < 40 && g.phase === 'play'; t++) {
+    const ids = p.identity.step(g, () => { const tr = studyStep({ game: g, step: () => g.step(emptyInput()) }); p.stepped(g, tr); }).ids;
+    p.cur.ids = ids; p.speculate(emptyInput());
+    const pa = p.cur.trace.actors.find((a) => a.kind === 'Player');
+    if (!pa || !p.next) continue;
+    const f0 = p.frame(g, 0, null), f1 = p.frame(g, 0.5, null);
+    const moved = f1.game.dl.lines.slice(pa.start, pa.end).some((v, k) => v !== f0.game.dl.lines[pa.start + k]);
+    if (g.hero.state === HeroDropping) { if (moved) falling++; }
+    else assert.ok(!moved, 'a ship that is not falling is never moved between steps');
+  }
+  assert.ok(falling >= 3, 'frames of the fall moved smoothly: ' + falling);
 });

@@ -8,11 +8,24 @@ sounds, replays and saved runs. M7 changes only **when and where the picture is 
 frame instead of only on the frames where the game stepped, and the ship's position follows the mouse
 from the next display frame on.
 
+## PMO decisions (2026-12-21)
+
+* Smooth stays the default presentation.
+* There is no new stored presentation setting: the settings record is unchanged.
+* F9 and F10 stay, as development diagnostics.
+* The ARASHI sweep, its lightning and the REDUX sizzle keep their timing (20 Hz step events).
+
+The follow-up review (below, *Follow-up: the ship, destruction, spawning and level changes*) found and
+fixed three things. No approved visual and no game rule changed.
+1. The mouse preview ignored enemies that stop the ship.
+2. Look-alike shots and enemies could be paired with the wrong object.
+3. A shot that shrinks with distance stood still for a step.
+
 ## Candidate identity
 
 | File | Identity |
 |---|---|
-| `dist/index.html` (the game) | 897,987 bytes, SHA-256 `f77e2cd919960512589a8093c3421ebf5017f1bbbb18f88c5e7cbad5b6628360` (from M6C on `main` `98f4bdc`: `a86c679f…`) |
+| `dist/index.html` (the game) | 909,520 bytes, SHA-256 `168ec357b4a9d097698bd56f4a4921d5ba4c52d7d0acd9450404b4ada2a84e03` (first M7 draft `d1bbcb3`: `f77e2cd9…`; M6C on `main` `98f4bdc`: `a86c679f…`) |
 | `dist/visual-lab.html` (M3C lab) | unchanged: SHA-256 `4a8ef74bef5b535d76326474ede3ea484215a99c2c54299ae8fe4b5881bb9291` |
 | `dist/m6a-lab.html`, `dist/redux-study.html` | unchanged (no module they bundle changed) |
 | `dist/redux-candidate.html`, `dist/m1-index.html` | archived builds, unchanged |
@@ -42,8 +55,9 @@ F9 and F10 are reserved keys, so they can never be bound to a game action. On a 
   Nothing is held back, so nothing appears later than in 20 Hz.
   The ship follows the mouse at once. Each frame works out where the next step will put the ship from
   the mouse movement it has not yet taken, using the game's own steering arithmetic (sensitivity,
-  carried remainder, per-step cap, wrapping), and draws it there. When the step comes, the game puts
-  it in the same place, so it never snaps.
+  carried remainder, per-step cap, wrapping). That includes where an enemy holding a lane or a lane edge
+  stops the ship. The ship is drawn there. When the step comes, the game puts it in the same place, so
+  it never snaps.
 * **Interpolated (+1 step), for comparison.** The textbook method: every frame draws the picture
   between the previous step and the current one. Smooth too, but everything, the ship included, is
   shown one step (about 50 ms) late. This is the extra step of latency the brief rules out. It is kept
@@ -51,10 +65,20 @@ F9 and F10 are reserved keys, so they can never be bound to a game action. On a 
 
 ### What moves between steps, and what does not
 
-Only coordinates move, and only between shapes that are clearly the same object in both steps: the same
-kind (flipper, tanker, spiker, fuseball, pulsar, plasma, shot), the same number of lines, close enough.
-For shots and plasma, they must also be in the same lane and moving the right way. The objects keep the
-**current step's** structure:
+Only coordinates move, and only between shapes drawn by the same game object in both steps. While a step
+runs (real or the twin's), each enemy, shot and plasma bolt's drawing is tagged with the object that drew
+it:
+* flippers, tankers and pulsars: their slot;
+* fuseballs: the slot whose state gives the drawn position;
+* spikers and plasma: their lane;
+* shots: the shot itself.
+
+A slot that comes alive (a new enemy, a split, an arriving star) starts a new life, so it is never taken
+for the enemy that died there. The pairs must also be close enough, and shots and plasma must keep their
+lane and direction. Lines nothing tags (debris, fly-through spikes) pair as before, by colour and
+nearness, and only within one phase of the game. Nothing pairs across a change of field. An object whose
+drawing changes size between steps (a shot shrinks as it travels) keeps its shape and moves as a whole.
+The objects keep the **current step's** structure:
 
 * A shape that appears in a step appears when that step is taken. One that is gone (shot down, a shot
   that hit) is gone then. That is the same moment as in 20 Hz.
@@ -66,7 +90,8 @@ For shots and plasma, they must also be in the same lane and moving the right wa
   animation), text and numbers (score, level, messages), colours and palette flashes, and the spare
   ships. These change exactly when the game steps.
 * The ship is never slid between lanes. It is where the game put it, or where the pending mouse
-  movement will put it. Lane changes stay crisp, as in the original.
+  movement will put it. Lane changes stay crisp, as in the original. The one exception is a ship that
+  has been caught: it falls down its own lane smoothly, like everything else that moves.
 * Keys and gamepad directions steer as before. The game reads them when it steps, so a preview could
   show a move the game never makes (a tap shorter than a step).
 
@@ -232,7 +257,7 @@ then: when Firefox could not keep up, the cadence stepped down to one picture a 
 
 ## Deterministic equivalence
 
-`tests/m7-present.test.mjs` (11 tests, in `node --test tests/`):
+`tests/m7-present.test.mjs` (17 tests, in `node --test tests/`; the last six are the follow-up's):
 
 * Presenting never changes the game. Levels 1, 6, 9, 17 and 33 run through the intro, play, deaths,
   fly-throughs and the end in every presentation, with frames built at five fractions of every step and
@@ -266,17 +291,92 @@ Unchanged by M7, byte for byte against `main`: `src/core/`, `src/shell/`, `src/a
 `src/render/fx/`, `display.mjs`, `canvas.mjs`, `scene.mjs` and the other render modules the labs
 bundle. The lab pages' builds are therefore identical.
 
+## Follow-up: the ship, destruction, spawning and level changes (PMO 2026-12-21)
+
+Checked with `tools/m7-pairing-audit.mjs`. It covers levels 1, 3, 6, 9, 13, 17, 22, 28, 33 and 40, with
+two seeds each and up to 1,500 steps per game, using a scripted player who turns, fires, zaps, dies and
+flies through. Every step and its twin's next step are paired as Smooth pairs them, and checked against
+the objects that really drew each shape. `--nearest` repeats the run with the pairing before this
+follow-up (look-alike shapes only).
+
+### The ship when enemies stop it
+
+The game steers the ship before anything else moves in a step (`stUpdate`). An enemy at the rim marks
+the lane it holds, or the lane edge it holds, after the ship has moved. So between steps, those marks are
+already exactly what the next step will read. The old preview ignored them: when a held edge or lane
+stopped the ship, it showed the ship one or more lanes further on for up to one step, then snapped
+back. The preview now walks lane by lane, as `updatePlayer` does:
+* it stops at a held edge;
+* it moves into a held lane, where the ship is caught;
+* it shows nothing when the ship is caught in the lane it stands in (the mouse cannot move it then).
+
+| Steered steps | Stopped by an enemy | Old preview wrong | New preview wrong |
+|---|---|---|---|
+| 12,999 | 15 | 15 (each a misleading ship, then a snap back) | **0** |
+
+`tests/m7-present.test.mjs` adds two checks:
+* Natural play on seven levels (three seeds each): every steered step's preview is the next step's
+  ship, outline included.
+* All 40 combinations of hold: flipper, plasma, fuseball, pulsar and spike marks; on an edge or a lane;
+  both directions; on a closed and an open field. Each gives exactly the game's ship. A ship caught in
+  its own lane gets no preview.
+
+A ship that has been caught and is falling now moves down its lane smoothly. It used to drop in
+20 Hz jumps while everything around it moved smoothly. A ship being steered is still never slid.
+
+### Pairing during destruction, spawning and level changes
+
+| Kind | Drawn | Look-alike pairing: wrong object | missed | By object: wrong | missed |
+|---|---|---|---|---|---|
+| Shot | 112,104 | 14,720 | 4,936 | **0** | **0** |
+| Flipper | 16,825 | 145 | 1 | **0** | **0** |
+| Pulsar | 8,952 | 16 | 0 | **0** | **0** |
+| Fuseball | 12,341 | 5 | 0 | **0** | **0** |
+| Spiker | 9,439 | 1 | 0 | **0** | **0** |
+| Tanker | 3,826 | 0 | 0 | **0** | **0** |
+| Plasma | 2,954 | 0 | 0 | **0** | **0** |
+
+*Wrong object* means a shape slid towards a different object, for example:
+* a shot that hit slid into the next shot up the lane;
+* a dying flipper slid into its neighbour;
+* a new enemy in a reused slot slid from where the old one died.
+
+*Missed* means the same object stood still for a step. Most were shots that change size as they travel
+(15 points near the rim, 6 further in).
+
+Every drawn enemy, shot and plasma bolt is now known by its object (none untagged). Each pairs only with
+itself, and every object present in both steps is paired. What stays unpaired is created or destroyed
+by that step. Each of these cases has its own test:
+* **Destruction:** an enemy or shot destroyed by the next step stays exactly where it is drawn until
+  that step is taken, then is gone, as in 20 Hz. A superzap is the worst case, and nothing slides.
+* **Spawning:** a new enemy appears when its step is taken. A slot reused for a new enemy is a new
+  object, never paired with the one that died there.
+* **Level changes:** nothing pairs across a new field. The step that finishes a fly-through still
+  draws the old field, and is paired by the field it drew, so the fly-through runs smoothly to its end.
+  Loose lines (debris, fly-through spikes) never pair across a change of phase (play, fly-through,
+  fly-out, intro).
+
+The object tags are recorded outside the game, in the same way as the Redux trace: the instance's
+methods are wrapped for the length of a step, record only, and are put back afterwards. The game's state
+is identical with and without them, step for step, on every level of the audit and of the tests.
+Cost: about 0.015 ms per real step. The twin with tags and pairing comes to about 0.33 ms per step.
+
 ## Regression results
 
-All on the candidate build (`f77e2cd9…`):
+All on the candidate build (`168ec357…`, after the follow-up):
 
 | Suite | Result |
 |---|---|
 | `node tools/build.mjs --check` | every page matches its sources; lab pages unchanged |
-| `node --test tests/` with `ARASHI_UPSTREAM` = pulkomandy/Arashi `9478ac6` | 332 / 332 (321 before M7, plus the 11 in `tests/m7-present.test.mjs`) |
-| `tests/m7-browser.mjs` | Chrome 85, Firefox 67, WebKit 83 checks passed |
+| `node --test tests/` with `ARASHI_UPSTREAM` = pulkomandy/Arashi `9478ac6` | 338 / 338 (321 before M7, plus the 17 in `tests/m7-present.test.mjs`) |
+| `tools/m7-pairing-audit.mjs` | game state unchanged; ship preview 0 wrong in 12,999 steered steps; 0 wrong and 0 missed pairs for every kind |
+| `tests/m7-browser.mjs` | Chrome 85, Firefox 70, WebKit 83 checks passed |
 | `tests/browser-smoke.mjs` (default presentation: Smooth) | Chrome 441, Firefox 439, WebKit 439 checks passed; no console problems; navigation retries 0 |
 | `tests/release-qa.mjs` | 16 pass / 0 fail in Chrome, Firefox and WebKit, including the M4B suspended run resuming to the same state |
+
+The measurement tables above are from the first draft (`d1bbcb3`). The follow-up changed only which
+shapes pair and where the previewed ship stops, not when or how often the picture is drawn. Its browser
+runs pass the same pacing, step-rate and replay checks.
 
 ## Files
 
@@ -287,25 +387,25 @@ All on the candidate build (`f77e2cd9…`):
 * `src/app/main.mjs`: the presenter in the page loop, F9 / F10, `?present=`, the stats overlay, the
   test handle `__arashi.present`. The step accumulator is untouched.
 * `src/app/input.mjs`: `InputState.peek()` (what the next step would take, taking nothing).
-* `tests/m7-present.test.mjs`, `tests/m7-browser.mjs` (new); `tests/m5.test.mjs` reads this record;
+* `tests/m7-present.test.mjs`, `tests/m7-browser.mjs`, `tools/m7-pairing-audit.mjs` (new);
+  `tests/m5.test.mjs` reads this record;
   `tools/page.html`, `tools/build.mjs` (M7 label); `README.md`.
 
 ## Remaining risks and owner decisions
 
-1. **The default.** Smooth is the default on this branch, so every playtest starts in it. Whether it
-   stays the default, becomes a stored setting, or 20 Hz stays default is the owner's call. Making it a
-   stored setting would change the settings record, which M7 deliberately does not touch.
+1. **The default (decided).** Smooth stays the default, with no stored setting. F9 switches for the
+   session only.
 2. **Real high-refresh hardware is untested.** The 120/144/240 Hz figures come from a display clock
    driven at those rates in Chrome. The real cost of compositing on the GPU at those rates on the
    owner's display may be higher. The cadence then halves the drawing evenly. F10 shows what is
    happening on the owner's own screen.
-3. **Mouse preview edge case.** When a flipper holds the ship's lane at the moment of a step, the game
-   keeps the ship where it was. The preview cannot know that in advance, so the ship can show one lane
-   further for less than one step. Rare, and corrected at the step.
+3. **Mouse preview (fixed in the follow-up).** It now stops where an enemy stops the ship, exactly as
+   the game does. It can still differ from the next step in one case: the player moves the mouse
+   again after the last frame before that step. The ship then simply goes further, never back.
 4. **New input during a step.** Anything the player starts after a step, such as a new shot, a zap, or
    firing, appears at the next step, exactly as in 20 Hz, not earlier. Only steering is previewed.
-5. **Logo, lightning and REDUX sizzle stay at 20 Hz** by design (step events of the original title).
-   Smoothing them would need new in-between drawing, which is a design change for the owner.
+5. **Logo, lightning and REDUX sizzle stay at 20 Hz** (PMO decision): they are step events of the
+   original title, and their timing is preserved.
 6. **Keys and gamepad steer per step** as in the original, and are not previewed, for the reason above.
 7. **Browsers.** Chrome, Firefox and WebKit 17.4 (automation build) only; Safari is not tested (owner
    ruling). Headless Firefox draws Redux slowly in software and under machine load. There the cadence

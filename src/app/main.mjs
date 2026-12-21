@@ -35,7 +35,7 @@ import { AudioEngine } from '../audio/engine.mjs';
 import { originalSounds } from '../audio/originals.mjs';
 import { renderSound } from '../audio/synth.mjs';
 import { fieldRidingIn } from '../audio/uicues.mjs';
-import { Presenter, Cadence, PresentStats, previewRawpos, pictureSignature, PRESENT_MODES, PRESENT_NAMES, presentMode } from '../render/present.mjs';
+import { Presenter, Cadence, PresentStats, previewShip, pictureSignature, PRESENT_MODES, PRESENT_NAMES, presentMode } from '../render/present.mjs';
 
 const TICK_MS = 1000 / 60.15;                    // one Macintosh tick
 const MAX_STEPS_PER_FRAME = 8;                   // a longer stall is dropped, not replayed
@@ -862,7 +862,7 @@ export function startApp(data, win = window, soundPack = null) {
       if (typeof screen.stepCount === 'number') v.stepCount = screen.stepCount + k;
       return { screen: v, game: null, trace: null, offset: k };
     }
-    const mouse = presenter.mode === 'smooth' && game === screen && running() && !top() ? previewRawpos(game, nextRecord()) : null;
+    const mouse = presenter.mode === 'smooth' && game === screen && running() && !top() ? previewShip(game, nextRecord()) : null;
     const f = presenter.frame(game, alpha, mouse);
     if (!f) return null;
     let v = f.game;
@@ -1046,9 +1046,10 @@ export function startApp(data, win = window, soundPack = null) {
   // One step of whichever screen is up. Inputs that only mean "a press happened" are consumed here.
   function stepScreen() {
     const stepped = screen, ticks = screen.stepTicks(), watched = ProductionDisplay.gameOf(stepped), frameBefore = watched ? watched.frameCounter : null;
-    const result = display.track(stepped, stepOne);
-    // M7: what this step drew, for the frames presented until the next one (never read by the game).
-    if (watched && watched.frameCounter !== frameBefore) presenter.stepped(watched, display.studyTrace);
+    // M7: what this step drew and which object drew it, for the frames presented until the next one
+    // (recorded only; the game never reads it).
+    const { result, ids, grid } = watched ? presenter.identity.step(watched, () => display.track(stepped, stepOne)) : { result: display.track(stepped, stepOne), ids: null, grid: null };
+    if (watched && watched.frameCounter !== frameBefore) presenter.stepped(watched, display.studyTrace, ids, grid);
     if (stepped instanceof TitleSequence) brand.step(stepped.demo ? null : stepped);
     else if (stepped instanceof MainMenu) brand.step(stepped.brandSource);
     audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this

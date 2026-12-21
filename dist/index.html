@@ -9294,18 +9294,129 @@ function deepClone(v, memo) {
 }
 
 // What one step of a game drew: its display list (a fresh object every step, never changed after), the
-// Redux trace of the step (redux-study.mjs studyStep) and the static lines (field, spikes, spare ships).
-function stepRecord(game, trace) {
+// Redux trace of the step (redux-study.mjs studyStep), the static lines (field, spikes, spare ships),
+// which object drew each actor (Identity), the field the step was drawn on (the one it started on: the
+// step that ends a fly-through still draws the old field before the next level begins), and the phase
+// and ship state it ended in.
+function stepRecord(game, trace, ids = null, grid = game.grid) {
   const scene = game.staticScene();
-  return { game, frame: game.frameCounter, dl: game.dl, trace, scene, statics: scene.lines };
+  return { game, frame: game.frameCounter, dl: game.dl, trace, scene, statics: scene.lines, ids, grid, phase: game.phase, heroState: game.hero.state };
 }
 
 // The twin's next step. input: the record the next real step would get if nothing else happened first.
-function speculate(game, input) {
+// identity: the Identity that watched the game's steps (the twin's objects keep their identities).
+function speculate(game, input, identity = new Identity()) {
   if (!game || game.phase === 'over') return null;
   const twin = cloneGame(game);
-  const trace = studyStep({ game: twin, step: () => twin.step(input) });
-  return stepRecord(twin, trace);
+  identity.transfer(game, twin);
+  let trace = null;
+  const { ids, grid } = identity.step(twin, () => { trace = studyStep({ game: twin, step: () => twin.step(input) }); });
+  return stepRecord(twin, trace, ids, grid);
+}
+
+// ---- which object is which ------------------------------------------------------------------------
+// Pairing two steps by the game's own objects, not by look-alike shapes: while a step runs (real or the
+// twin's), the drawing of every enemy, shot and plasma bolt is tagged with the object that drew it.
+//   Flipper, Tanker, Pulsar: the slot updateActiveFlipper/Tanker/Pulsar is working on.
+//   Fuseball: the slot whose position and spin give exactly the drawn position (read, never changed).
+//   Spiker, Plasma: the lane (one each per lane).   Shot: the shot object (a running number).
+// A slot that comes alive (a new enemy, a split, a star arriving in the field) starts a new life, so a
+// slot reused within a step is never taken for the enemy that died in it. The tags are kept outside
+// the game (WeakMaps); the wrapped methods are the instance's own for the length of the step only, as
+// in redux-study.mjs studyStep, and only record. tests/m7-present.test.mjs checks the game is unchanged.
+const SLOT_LISTS = { Flipper: 'flippers', Tanker: 'tankers', Pulsar: 'pulsars', Fuseball: 'fuseballs' };
+const ACTIVE_STATE = 2;                          // game.mjs ACTIVE (Flipper, Tanker, Pulsar states)
+const aliveSlot = (o) => ('activeflag' in o ? !!o.activeflag && o.mode > 0 : o.state === ACTIVE_STATE);
+const DRAW_KINDS = { drawFlipper: 'Flipper', drawTanker: 'Tanker', drawSpiker: 'Spiker', drawFuseBall: 'Fuseball', drawPulsar: 'Pulsar', drawPlasma: 'Plasma', drawPlayer: 'Player', drawShot: 'Shot' };
+const CREATORS = { createNewFlipper: 'flippers', createSplitFlippers: 'flippers', createNewTanker: 'tankers', createNewPulsar: 'pulsars', createSplitPulsars: 'pulsars', createSplitFuseBalls: 'fuseballs' };
+const LANE_DIVISIONS = 256;                      // game.mjs LANEDIVISIONS
+
+const actorKey = (a) => a.start + ':' + a.spot;
+
+class Identity {
+  constructor() { this.lives = new WeakMap(); this.shotIds = new WeakMap(); this.nextShot = 1; }
+  // The twin's objects are the same objects as the game's: same slots, same shots in the same order.
+  transfer(game, twin) {
+    for (const list of Object.values(SLOT_LISTS)) game[list].forEach((o, i) => { if (this.lives.has(o)) this.lives.set(twin[list][i], this.lives.get(o)); });
+    game.shots.forEach((o, i) => { if (this.shotIds.has(o)) this.shotIds.set(twin.shots[i], this.shotIds.get(o)); });
+  }
+  // Runs run() (which steps game) with its drawing watched. Returns { result, ids, grid }: ids maps an
+  // actor's actorKey (where its drawing starts in the display list) to the object that drew it; grid is
+  // the field the step started on (the one it drew).
+  step(game, run) {
+    const grid = game.grid, ids = new Map(), restore = [], born = new Set(), atStart = new Set(), lives = this.lives;
+    for (const list of Object.values(SLOT_LISTS)) for (const o of game[list]) if (aliveSlot(o)) atStart.add(o);
+    const bear = (o) => { born.add(o); lives.set(o, (lives.get(o) || 0) + 1); };
+    const lifeOf = (o) => { if (!atStart.has(o) && !born.has(o)) bear(o); return lives.get(o) || 0; };
+    let current = null, depth = 0, debris = 0, lastFuse = -1;
+    const shotsTagged = new Set();
+    const wrap = (name, fn) => {
+      const original = game[name], own = Object.hasOwn(game, name);
+      if (typeof original !== 'function') return;
+      restore.push(() => { if (own) game[name] = original; else delete game[name]; });
+      game[name] = function (...args) { return fn.call(this, original, args); };
+    };
+    for (const [name, kind] of [['updateActiveFlipper', 'Flipper'], ['updateActiveTanker', 'Tanker'], ['updateActivePulsar', 'Pulsar']]) wrap(name, function (orig, args) {
+      const was = current; current = { kind, obj: args[0], slot: this[SLOT_LISTS[kind]].indexOf(args[0]) };
+      try { return orig.apply(this, args); } finally { current = was; }
+    });
+    for (const [name, list] of Object.entries(CREATORS)) wrap(name, function (orig, args) {
+      const before = this[list].map(aliveSlot);
+      try { return orig.apply(this, args); } finally { this[list].forEach((o, i) => { if (!before[i] && aliveSlot(o) && !born.has(o)) bear(o); }); }
+    });
+    wrap('updateCracks', function (orig, args) { debris++; try { return orig.apply(this, args); } finally { debris--; } });
+    const self = this;
+    for (const [name, kind] of Object.entries(DRAW_KINDS)) wrap(name, function (orig, args) {
+      const top = depth++ === 0 && !debris, start = this.dl.lines.length, spot = this.dl.spots.length;
+      try { return orig.apply(this, args); }
+      finally {
+        depth--;
+        if (top) {
+          let id = null;
+          if (current && current.kind === kind) id = kind + current.slot + '.' + lifeOf(current.obj);
+          else if (kind === 'Plasma') id = 'Plasma' + args[0];
+          else if (kind === 'Player') id = 'Player';
+          else if (kind === 'Spiker') { const lane = spikerLane(this, args); if (lane >= 0) id = 'Spiker' + lane; }
+          else if (kind === 'Fuseball') {
+            const i = fuseSlot(this, args, lastFuse + 1);
+            if (i >= 0) { lastFuse = i; id = 'Fuseball' + i + '.' + lifeOf(this.fuseballs[i]); }
+          } else if (kind === 'Shot') {
+            const o = this.shots.find((x) => x.lane === args[0] && x.level === args[1] && !shotsTagged.has(x));
+            if (o) { shotsTagged.add(o); if (!self.shotIds.has(o)) self.shotIds.set(o, self.nextShot++); id = 'Shot' + self.shotIds.get(o); }
+          }
+          if (id !== null) ids.set(start + ':' + spot, id);
+        }
+      }
+    });
+    let result;
+    try { result = run(); } finally { for (const r of restore.reverse()) r(); }
+    // A slot that came alive in this step without being drawn yet starts its new life now.
+    for (const list of Object.values(SLOT_LISTS)) for (const o of game[list]) if (aliveSlot(o) && !atStart.has(o) && !born.has(o)) bear(o);
+    return { result, ids, grid };
+  }
+}
+// The lane whose Spiker is drawn at (cx, cy, size): each lane's Spiker at its own depth (updateSpikes).
+function spikerLane(g, [cx, cy, size]) {
+  const grid = g.grid, depthOf = g.constructor.fixedInt;
+  for (let i = 0; i < grid.numsegs; i++) {
+    const sp = g.spikers[i], k = depthOf(sp.ballF);
+    if (grid.xc[i][k] === cx && grid.yc[i][k] === cy && grid.unitlen[k] === size) return i;
+  }
+  return -1;
+}
+// The Fuseball slot (from `from` on, in the order updateFuseBalls draws them) drawn at (x, y) with this spin.
+function fuseSlot(g, [x, y, size, rotation], from) {
+  const grid = g.grid;
+  for (let i = from; i < g.fuseballs.length; i++) {
+    const b = g.fuseballs[i];
+    if (!aliveSlot(b) || b.rotation !== rotation) continue;
+    const l = b.level >> 4;
+    if (!grid.x[b.lane] || grid.x[b.lane][l] === undefined) continue;
+    let bx = grid.x[b.lane][l], by = grid.y[b.lane][l];
+    if (b.sublane) { bx += Math.trunc(((grid.x[b.lane + 1][l] - bx) * b.sublane) / LANE_DIVISIONS); by += Math.trunc(((grid.y[b.lane + 1][l] - by) * b.sublane) / LANE_DIVISIONS); }
+    if (bx === x && by === y && grid.unitlen[l] === size) return i;
+  }
+  return -1;
 }
 
 // ---- the ship under the mouse --------------------------------------------------------------------
@@ -9314,6 +9425,11 @@ function speculate(game, input) {
 // is not being steered: not in play, a demo, or a key or pad direction held, which the game samples at
 // the step, so a preview could show a move the game never makes).
 function previewRawpos(g, input) {
+  const m = steer(g, input);
+  return m ? m.raw : null;
+}
+// rawpos and the step's (capped) movement, by updatePlayer's arithmetic; null: no preview.
+function steer(g, input) {
   if (!g || g.phase !== 'play' || g.playback) return null;
   const H = g.hero, grid = g.grid, L = g.level, O = g.options;
   if (H.state !== HeroPlaying || input.left || input.right) return null;
@@ -9344,13 +9460,35 @@ function previewRawpos(g, input) {
   let raw = H.rawpos + delta;
   if (raw < 0) { if (grid.wraps) { while (raw < 0) raw += steps; } else raw = 0; }
   else if (raw >= steps) { if (grid.wraps) { while (raw >= steps) raw -= steps; } else raw = steps - 1; }
-  return raw;
+  return { raw, delta };
 }
 
-// The ship's lines at a rawpos, as updatePlayer draws them: the outline (drawPlayer) and, while it sits
-// on the rim, the two lane lines down to the far end. [x1, y1, x2, y2, color, ...].
-function shipLines(g, raw, color) {
-  const grid = g.grid, lane = raw >> 3, d = g.hero.dropdepth;
+// Where the next step will draw the ship: { raw, lane }, or null (no preview). The game steers the ship
+// before anything else moves in a step (stUpdate), so the enemies' marks it reads (lanestat: a lane
+// held; segmstat: a lane edge held) are already final between steps; the ship stops where updatePlayer's
+// walk from lane to lane stops, at the first held edge or lane, exactly as the game will draw it. A ship
+// caught in the lane it stands in is the next step's business whatever the mouse does: no preview.
+function previewShip(g, input) {
+  const m = steer(g, input);
+  if (!m) return null;
+  const H = g.hero, n = g.grid.numsegs;
+  if (H.lanestat[H.oldlane]) return null;
+  let lane = m.raw >> 3, old = H.oldlane;
+  if (old !== lane) {
+    const i = m.delta > 0 ? 1 : -1, j = m.delta > 0 ? 1 : 0;
+    while (old !== lane) {
+      if (H.segmstat[old + j] || H.lanestat[old]) lane = old;
+      else { old += i; if (old < 0) old = n - 1; else if (old >= n) old = 0; }
+    }
+  }
+  return { raw: m.raw, lane };
+}
+
+// The ship's lines at a rawpos and lane (the lane rawpos points to unless an enemy stops the ship), as
+// updatePlayer draws them: the outline (drawPlayer) and, while it sits on the rim, the two lane lines down
+// to the far end. [x1, y1, x2, y2, color, ...].
+function shipLines(g, raw, color, lane = raw >> 3) {
+  const grid = g.grid, d = g.hero.dropdepth;
   const cx = grid.x[lane][d], cy = grid.y[lane][d];
   const p = g.playerOutline(cx, cy, grid.x[lane + 1][d] - cx, grid.y[lane + 1][d] - cy, SHIP_TWIST[raw & 7]);
   const out = [], rim = [];
@@ -9367,9 +9505,11 @@ const LINE_REACH = 48;                           // loose lines (debris, the fly
 const STAR_REACH = 80;
 const GREEDY_LIMIT = 40000;                      // candidate pairs; past it, loose lines pair in order
 
-function actorCentre(a) {
+// The middle of what an actor drew (its line ends and spots) in rec's display list.
+function actorCentre(a, rec = null) {
   let x = 0, y = 0, n = 0;
   for (let i = 0; i < a.lines.length; i += 5) { x += a.lines[i] + a.lines[i + 2]; y += a.lines[i + 1] + a.lines[i + 3]; n += 2; }
+  if (rec) for (let i = a.spot; i < a.spotEnd; i += 3) { x += rec.dl.spots[i]; y += rec.dl.spots[i + 1]; n++; }
   return n ? [x / n, y / n] : [a.args[0], a.args[1]];
 }
 
@@ -9392,24 +9532,43 @@ function rimAfter(rec, a) {
 // For every line, spot, actor and static line of base: its counterpart in other, or -1.
 // dir: +1 when other is the next step (smooth), -1 when it is the previous one (interp).
 // player: pair the ship too (interp); smooth leaves it where the game or the mouse preview puts it.
+// Known objects (Identity) pair only with themselves; the shape and reach checks still apply. Nothing pairs
+// across a change of field (a new level); loose lines pair only within one phase of the game.
 function pairRecords(base, other, { dir = 1, player = false } = {}) {
   const bl = base.dl.lines, ol = other.dl.lines, bs = base.dl.spots, os = other.dl.spots;
   const lines = new Int32Array(bl.length / 5).fill(-1), spots = new Int32Array(bs.length / 3).fill(-1);
+  if (base.grid !== undefined && other.grid !== undefined && base.grid !== other.grid) {
+    return { lines, spots, actors: new Int32Array(base.trace ? base.trace.actors.length : 0).fill(-1), statics: new Int32Array(base.statics.length / 5).fill(-1), field: false };
+  }
+  const samePhase = base.phase === other.phase;
+  const known = !!(base.ids && other.ids), idOf = (rec, a) => (known ? rec.ids.get(actorKey(a)) ?? null : null);
   const bOwned = new Uint8Array(bl.length / 5), oOwned = new Uint8Array(ol.length / 5);
   const bA = base.trace ? base.trace.actors : [], oA = other.trace ? other.trace.actors : [];
   const actors = new Int32Array(bA.length).fill(-1);
+  // Actors that are the same object but drawn with a different number of lines or spots (a shot shrinks
+  // as it travels): their shape is kept and moved as a whole, by the move of its middle.
+  const shift = new Map();
   const own = (owned, a, rec) => { for (let i = a.start / 5; i < a.end / 5 + rimAfter(rec, a); i++) owned[i] = 1; };
   for (const a of bA) own(bOwned, a, base);
   for (const a of oA) own(oOwned, a, other);
 
   // Actors: same kind, same number of lines and spots, nearest first.
   const cand = [];
-  const centres = oA.map(actorCentre);
+  const centres = oA.map((b) => actorCentre(b, other));
   bA.forEach((a, i) => {
     if (a.kind === 'Player' && !player) return;
-    const ca = actorCentre(a), nl = a.end - a.start, ns = a.spotEnd - a.spot;
+    const ca = actorCentre(a, base), nl = a.end - a.start, ns = a.spotEnd - a.spot;
+    const ia = idOf(base, a);
     oA.forEach((b, j) => {
-      if (b.kind !== a.kind || b.end - b.start !== nl || b.spotEnd - b.spot !== ns) return;
+      if (b.kind !== a.kind) return;
+      const ib = idOf(other, b);
+      if ((ia !== null || ib !== null) && ia !== ib) return;          // a known object pairs only with itself
+      if (b.end - b.start !== nl || b.spotEnd - b.spot !== ns) {
+        if (ia === null) return;                                       // an unknown one must look the same
+        const cb = centres[j], d = Math.hypot(cb[0] - ca[0], cb[1] - ca[1]);
+        if (d <= (ACTOR_REACH[a.kind] ?? 60) * 1.5) shift.set(i, { j, dx: cb[0] - ca[0], dy: cb[1] - ca[1] });
+        return;
+      }
       if (a.kind === 'Shot' || a.kind === 'Plasma') {
         if (b.args[0] !== a.args[0]) return;
         const dl = (b.args[1] - a.args[1]) * dir * (a.kind === 'Shot' ? 1 : -1);
@@ -9422,6 +9581,7 @@ function pairRecords(base, other, { dir = 1, player = false } = {}) {
     });
   });
   const toB = assign(cand, bA.length, oA.length);
+  for (const [i, m] of shift) if (toB[i] < 0 && !toB.includes(m.j)) { actors[i] = m.j; } else shift.delete(i);
   toB.forEach((j, i) => {
     if (j < 0) return;
     actors[i] = j;
@@ -9469,7 +9629,7 @@ function pairRecords(base, other, { dir = 1, player = false } = {}) {
     return m;
   };
   const bLoose = byColor(bl, bOwned), oLoose = byColor(ol, oOwned);
-  for (const [color, bi] of bLoose) {
+  for (const [color, bi] of samePhase ? bLoose : []) {
     const oi = oLoose.get(color);
     if (!oi) continue;
     const reach = (i, j) => Math.max(Math.abs(bl[i * 5] - ol[j * 5]), Math.abs(bl[i * 5 + 1] - ol[j * 5 + 1]), Math.abs(bl[i * 5 + 2] - ol[j * 5 + 2]), Math.abs(bl[i * 5 + 3] - ol[j * 5 + 3]));
@@ -9487,7 +9647,7 @@ function pairRecords(base, other, { dir = 1, player = false } = {}) {
   for (let j = 0; j < ot.length; j += 5) far.set(ot[j + 2] + ',' + ot[j + 3] + ',' + ot[j + 4], j / 5);
   for (let i = 0; i < bt.length; i += 5) { const j = far.get(bt[i + 2] + ',' + bt[i + 3] + ',' + bt[i + 4]); if (j !== undefined) statics[i / 5] = j; }
 
-  return { lines, spots, actors, statics, field };
+  return { lines, spots, actors, statics, field, shift };
 }
 
 // ---- one presented frame -------------------------------------------------------------------------
@@ -9523,6 +9683,11 @@ function blend(base, other, pairing, u, ship = null) {
       const j = pairing.spots[i];
       if (j < 0) continue;
       spots[i * 3] = lerp(bs[i * 3], os[j * 3], u); spots[i * 3 + 1] = lerp(bs[i * 3 + 1], os[j * 3 + 1], u);
+    }
+    if (pairing.shift) for (const [i, m] of pairing.shift) {
+      const a = base.trace.actors[i], dx = m.dx * u, dy = m.dy * u;
+      for (let k = a.start; k < a.end; k += 5) { lines[k] += dx; lines[k + 1] += dy; lines[k + 2] += dx; lines[k + 3] += dy; }
+      for (let k = a.spot; k < a.spotEnd; k += 3) { spots[k] += dx; spots[k + 1] += dy; }
     }
   }
   let statics = base.statics;
@@ -9584,40 +9749,43 @@ function gameView(game, rec, b, offset) {
 class Presenter {
   constructor() {
     this.mode = 'smooth';
+    this.identity = new Identity();
     this.reset();
   }
   reset() { this.game = null; this.prev = null; this.cur = null; this.next = null; this.pairNext = null; this.pairPrev = null; }
 
   // After a step of game (its Redux trace from the display). nextInput: the record the next real step
   // would get now (smooth only), so the twin can take it.
-  stepped(game, trace, nextInput = null) {
+  // ids, grid: which object drew each actor and the field the step drew (Identity.step around the real
+  // step), or none.
+  stepped(game, trace, ids = null, grid = game.grid) {
     if (game !== this.game) { this.reset(); this.game = game; }
     this.prev = this.cur;
-    this.cur = stepRecord(game, trace);
+    this.cur = stepRecord(game, trace, ids, grid);
     this.next = null; this.pairNext = null; this.pairPrev = null;
-    if (this.mode === 'smooth' && nextInput) this.speculate(nextInput);
   }
   speculate(nextInput) {
     if (!this.cur || this.next || this.cur.game.phase === 'over') return;
-    this.next = speculate(this.cur.game, nextInput);
-    this.pairNext = this.next ? pairRecords(this.cur, this.next, { dir: 1, player: false }) : null;
+    this.next = speculate(this.cur.game, nextInput, this.identity);
+    // The ship is never slid between lanes; it only moves between steps while it falls down its lane.
+    this.pairNext = this.next ? pairRecords(this.cur, this.next, { dir: 1, player: this.cur.heroState === HeroDropping }) : null;
   }
   // The current record is still the game's state (nothing has changed it outside a step).
   live(game) { return !!this.cur && this.cur.game === game && this.cur.frame === game.frameCounter && this.cur.dl === game.dl; }
 
-  // A presented game for alpha (0: just stepped, towards 1: the next step is due). ship: the mouse
-  // preview rawpos, or null. Returns null when the real game should be drawn as it is.
-  frame(game, alpha, mouseRaw = null) {
+  // A presented game for alpha (0: just stepped, towards 1: the next step is due). mouse: the mouse
+  // preview (previewShip: { raw, lane }), or null. Returns null when the real game should be drawn as it is.
+  frame(game, alpha, mouse = null) {
     if (this.mode === 'step' || !this.live(game)) return null;
     const cur = this.cur;
     if (this.mode === 'smooth') {
       let ship = null;
-      if (mouseRaw !== null && mouseRaw !== game.hero.rawpos) {
+      if (mouse && (mouse.raw !== game.hero.rawpos || mouse.lane !== game.hero.lane)) {
         const pa = cur.trace && cur.trace.actors.find((a) => a.kind === 'Player');
-        if (pa && pa.lines.length) ship = shipLines(game, mouseRaw, pa.lines[4]);
+        if (pa && pa.lines.length && cur.heroState === HeroPlaying) ship = shipLines(game, mouse.raw, pa.lines[4], mouse.lane);
       }
       const b = blend(cur, this.next, this.pairNext, this.next ? alpha : 0, ship);
-      return { game: gameView(game, cur, b, alpha), trace: b.trace, offset: alpha, ship: ship ? mouseRaw : game.hero.rawpos };
+      return { game: gameView(game, cur, b, alpha), trace: b.trace, offset: alpha, ship: ship ? mouse.raw : game.hero.rawpos };
     }
     // interp: from the previous step to this one.
     if (this.prev && !this.pairPrev && this.prev.game === game) this.pairPrev = pairRecords(cur, this.prev, { dir: -1, player: true });
@@ -10580,7 +10748,7 @@ function startApp(data, win = window, soundPack = null) {
       if (typeof screen.stepCount === 'number') v.stepCount = screen.stepCount + k;
       return { screen: v, game: null, trace: null, offset: k };
     }
-    const mouse = presenter.mode === 'smooth' && game === screen && running() && !top() ? previewRawpos(game, nextRecord()) : null;
+    const mouse = presenter.mode === 'smooth' && game === screen && running() && !top() ? previewShip(game, nextRecord()) : null;
     const f = presenter.frame(game, alpha, mouse);
     if (!f) return null;
     let v = f.game;
@@ -10764,9 +10932,10 @@ function startApp(data, win = window, soundPack = null) {
   // One step of whichever screen is up. Inputs that only mean "a press happened" are consumed here.
   function stepScreen() {
     const stepped = screen, ticks = screen.stepTicks(), watched = ProductionDisplay.gameOf(stepped), frameBefore = watched ? watched.frameCounter : null;
-    const result = display.track(stepped, stepOne);
-    // M7: what this step drew, for the frames presented until the next one (never read by the game).
-    if (watched && watched.frameCounter !== frameBefore) presenter.stepped(watched, display.studyTrace);
+    // M7: what this step drew and which object drew it, for the frames presented until the next one
+    // (recorded only; the game never reads it).
+    const { result, ids, grid } = watched ? presenter.identity.step(watched, () => display.track(stepped, stepOne)) : { result: display.track(stepped, stepOne), ids: null, grid: null };
+    if (watched && watched.frameCounter !== frameBefore) presenter.stepped(watched, display.studyTrace, ids, grid);
     if (stepped instanceof TitleSequence) brand.step(stepped.demo ? null : stepped);
     else if (stepped instanceof MainMenu) brand.step(stepped.brandSource);
     audio.handle(stepped.sounds, audioClock);       // after the step; the game never sees this
