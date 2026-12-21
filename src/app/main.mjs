@@ -489,8 +489,10 @@ export function startApp(data, win = window, soundPack = null) {
     { id: 'save', label: 'SAVE GAME', disabled: () => (review ? 'Review starts are not recorded' : screen instanceof Game && screen.phase !== 'play' ? 'Save game works only during play' : ''),
       act: () => saveGame() },
     { id: 'suspend', label: 'SUSPEND RUN', disabled: () => suspendReason() || '', act: () => requestSuspend() },
-    { id: 'restart', label: 'RESTART', act: () => restartGame() },
-    { id: 'end', label: 'END GAME', act: () => endGame() },
+    // Restart and End game end the run, so they ask first (PMO): Cancel is selected, and Escape or B
+    // cancel with the run untouched and still paused.
+    { id: 'restart', label: 'RESTART', act: () => confirm('Restart? This run ends without entering its score.', 'YES, RESTART', () => restartGame()) },
+    { id: 'end', label: 'END GAME', act: () => confirm('End this game? Its score is entered as for a game over.', 'YES, END GAME', () => endGame()) },
   ]);
   pauseMenu.hint = 'ARROWS OR MOUSE - ENTER CHOOSES - ESC RESUMES';
   pauseMenu.name = 'pause';

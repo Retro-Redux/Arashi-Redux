@@ -109,7 +109,7 @@
    "area": "suspend",
    "check": "a run suspended by the accepted M4B build (5befa58) is offered on the main menu and resumes in this build to the same state",
    "result": "pass",
-   "detail": "level 1, 113 steps, state efeafaeaec299648 → efeafaeaec299648"
+   "detail": "level 1, 113 steps, state 5f1e7c757a337e5f → 5f1e7c757a337e5f"
   },
   {
    "area": "console",

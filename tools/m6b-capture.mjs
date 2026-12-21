@@ -11,7 +11,7 @@
 //                    a live-switching reel (R every 2.5 s)
 //   settings <dir>   the vector menus (owner direction 2026-12-20: no HTML options window): the main menu
 //                    (REDUX beginning during the ARASHI sweep, and every row), Settings and each of its
-//                    menus and sub-pages (a key change waiting for its key, a confirmation), the review
+//                    menus and sub-pages (a key change waiting for its key, confirmations), the review
 //                    notice, the pause menu over Classic gameplay and in each appearance, and the short
 //                    pause of the level select; written to <dir>/menus/
 // Usage: NODE_PATH="$(npm root -g)" node tools/m6b-capture.mjs <mode> <dir>
@@ -161,6 +161,7 @@ async function shellMoments(dir) {
   await page.waitForFunction(() => window.__arashi.game);
   await page.evaluate(() => { window.__arashi.game.hero.score = 52000; window.__arashi.pause('Evidence capture.', 'user'); });
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');   // the pause menu's END GAME
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); // its confirmation: YES, END GAME
   await page.waitForFunction(() => window.__arashi.screen.constructor.name === 'GameOver' && window.__arashi.screen.stage === 'initials', null, { timeout: 40000 });
   await page.waitForTimeout(600);
   await page.evaluate(() => window.__arashi.pause('Evidence capture.', 'user'));
@@ -309,6 +310,12 @@ async function settingsShots(dir) {
   for (const name of ['spectral', 'glass', 'rails']) { await page.keyboard.press('ArrowRight'); await shot(`pause-menu-${name}`, 'pause'); }
   await page.keyboard.press('ArrowRight');
   await shot('pause-menu-classic-gameplay-rails-lettering', 'pause');
+  // Restart and End game ask first, Cancel selected; Escape cancels (PMO, after 9cc03a0).
+  await open('restart', 'confirm', 'confirm-restart');
+  await page.keyboard.press('Escape');
+  await open('end', 'confirm', 'confirm-end-game');
+  await page.keyboard.press('Escape');
+  await shot('pause-after-cancel', 'pause');
 }
 
 if (mode === 'stills') {

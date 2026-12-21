@@ -65,6 +65,13 @@ const gotoRow = async (id, pg = page) => {
   assert.fail('row ' + id + ' not reached: ' + JSON.stringify(await menus(pg)));
 };
 const choose = async (id, pg = page) => { await gotoRow(id, pg); await pg.keyboard.press('Enter'); };
+// Restart and End game ask first (Cancel selected): choose the row, then Down to the Yes row and Enter.
+const chooseConfirmed = async (id) => {
+  await choose(id);
+  const m = await menus();
+  assert.ok(m.active && m.active.name === 'confirm' && m.active.row === 'no', id + ' asks first, with Cancel selected: ' + JSON.stringify(m));
+  await choose('yes');
+};
 const setValue = async (id, text) => {
   await gotoRow(id);
   for (let i = 0; i < 30; i++) { const m = await menus(); if (m.active.value === text) return; await page.keyboard.press('ArrowRight'); }
@@ -421,7 +428,7 @@ const finishGameOver = async () => {
   for (let i = 0; i < 150; i++) { const k = await page.evaluate(() => window.__arashi.mode); if (k === 'MainMenu') return; if (k === 'GameOver') await page.keyboard.press('Enter'); await page.waitForTimeout(250); }
   assert.fail('no main menu after the game over');
 };
-const endGame = async () => { if ((await state()).mode !== 'paused') await page.keyboard.press('KeyP'); await choose('end'); await finishGameOver(); };
+const endGame = async () => { if ((await state()).mode !== 'paused') await page.keyboard.press('KeyP'); await chooseConfirmed('end'); await finishGameOver(); };
 await gotoPlain();
 await page.evaluate(() => localStorage.clear());
 await page.goto(plain);
@@ -482,7 +489,7 @@ await page.evaluate(() => { window.__arashi.game.hero.score = 1234; });
 await choose('save');
 ok(/^Game saved \(Arcade\) - level 3, score 1234$/.test((await menu()).message), 'Save game, from the pause menu: says so (' + (await menu()).message + ')');
 await page.evaluate(() => { window.__arashi.game.hero.score = 45000; });
-await choose('end');
+await chooseConfirmed('end');
 v = await waitShell((x) => x.kind === 'GameOver', 'game over sequence');
 await waitShell((x) => x.go === 'scroll' || x.go === 'initials', 'score table');
 ok((await drawsOf('GameOver')).every((x) => x.as === 'redux'), 'the game over and name entry are drawn as menus, in Redux');
@@ -507,7 +514,7 @@ await page.keyboard.press('Space');
 v = await waitShell((x) => x.kind === 'running', 'resumed game');
 ok(v.level === 3 && v.score === 1234, 'the saved game resumes with its score');
 await page.keyboard.press('KeyP');
-await choose('end');
+await chooseConfirmed('end');
 await waitShell((x) => x.kind === 'GameOver', 'game over');
 // Corrupt storage falls back to the defaults and keeps the text aside.
 await page.evaluate(() => localStorage.setItem('arashi-redux.records.v1', '{broken'));
@@ -959,7 +966,7 @@ await shot('41-info-line-autofire');
 const gamesBefore = await page.evaluate(() => window.__arashi.progress.stats.games.arcade);
 const table = await page.evaluate(() => JSON.stringify(window.__arashi.records.scores.arcade));
 await page.keyboard.press('KeyP');
-await choose('restart');
+await chooseConfirmed('restart');
 ok(await page.evaluate((n) => window.__arashi.progress.stats.games.arcade === n + 1 && window.__arashi.game.hero.score === 0 && window.__arashi.run.steps < 5 && window.__arashi.mode === 'running', gamesBefore), 'Restart: the run counts, a new game starts');
 ok(await page.evaluate((t) => JSON.stringify(window.__arashi.records.scores.arcade) === t, table), 'Restart enters no score');
 // Auto-resume after a focus loss, but not after a manual pause.
@@ -1061,8 +1068,56 @@ await stayed('gamepad (confirmation)', 'pause,confirm');
 await padPress(1);
 ok((await ar()).stack === 'pause' && await plantKept(), 'gamepad B cancels the confirmation; nothing replaced');
 await page.evaluate(() => { window.__fakePad = null; }); await page.waitForTimeout(200);
+// PMO (after 9cc03a0): Restart and End game ask first on a vector confirmation with Cancel selected;
+// Escape, gamepad B, Enter on Cancel and a click on Cancel leave the run exactly as it was, still paused.
+const runNow = () => page.evaluate(() => { const a = window.__arashi, g = a.game; return JSON.stringify({ id: a.run.id, steps: a.run.steps, ended: a.run.ended, score: g.hero.score, lives: g.hero.lives, level: g.level.lvNumber, frame: g.frameCounter, phase: g.phase, games: a.progress.stats.games, scores: a.records.scores, mode: a.mode }); });
+await page.evaluate(() => { window.__arashi.game.hero.score = 4321; });
+const run0 = await runNow();
+const confirmUp = async (id, how) => {
+  await gotoRow(id); await page.keyboard.press('Enter');
+  const m = (await menus()).active;
+  ok(m.name === 'confirm' && m.title === 'CONFIRM' && m.row === 'no' && m.rows.join() === 'no,yes' && (await menus()).stack.join() === 'pause,confirm' && (await state()).mode === 'paused',
+    id + ': a vector confirmation with Cancel selected (' + how + ')');
+  return m;
+};
+const cancelled = async (id, how) => {
+  const c = await ar();
+  ok(c.stack === 'pause' && c.mode === 'paused' && c.row === id && /Cancelled - nothing was changed/.test(c.message) && await runNow() === run0, id + ': ' + how + ' cancels; the run is unchanged and still paused');
+};
+let cm = await confirmUp('restart', 'keyboard');
+ok(/^RESTART\? /i.test(cm.body.join(' ')) && (await menus()).active.rows.length === 2, 'Restart asks: ' + cm.body.join(' '));
+await shot('47-confirm-restart');
+await page.keyboard.press('Escape');
+await cancelled('restart', 'Escape');
+cm = await confirmUp('end', 'keyboard');
+ok(/^END THIS GAME\? /i.test(cm.body.join(' ')), 'End game asks: ' + cm.body.join(' '));
+await shot('47-confirm-end-game');
+await page.keyboard.press('Escape');
+await cancelled('end', 'Escape');
+await confirmUp('end', 'keyboard'); await page.keyboard.press('Enter');
+await cancelled('end', 'Enter on the default (Cancel)');
+await confirmUp('restart', 'keyboard'); await page.keyboard.press('Enter');
+await cancelled('restart', 'Enter on the default (Cancel)');
+await confirmUp('restart', 'keyboard'); await clickRow('no');
+await cancelled('restart', 'a click on Cancel');
+await page.evaluate(() => window.__setPad([])); await page.waitForTimeout(200);
+for (const id of ['restart', 'end']) {
+  await gotoRow(id); await padPress(0);
+  ok((await menus()).active.name === 'confirm' && (await menus()).active.row === 'no', id + ': gamepad A asks first, Cancel selected');
+  await padPress(1);
+  await cancelled(id, 'gamepad B');
+}
+await page.evaluate(() => { window.__fakePad = null; }); await page.waitForTimeout(200);
+// The confirmations hold through an auto-resume countdown too (the Restart one, by keyboard).
+await page.evaluate(() => { document.hasFocus = () => true; });
+await countdown();
+await gotoRow('restart'); await page.keyboard.press('Enter');
+ok((await ar()).stack === 'pause,confirm', 'Restart\'s confirmation opened during the countdown');
+await stayed('keyboard (Restart confirmation)', 'pause,confirm');
+await page.keyboard.press('Escape');
+ok((await ar()).stack === 'pause' && (await state()).mode === 'paused', 'cancelled; still paused');
 await page.evaluate(() => { document.hasFocus = window.__hasFocus; localStorage.removeItem('arashi-redux.suspend.v1.arcade'); });
-await choose('end'); await finishGameOver();
+await chooseConfirmed('end'); await finishGameOver();
 await openSet('accessibility');
 await setValue('autofireA', 'OFF'); await setValue('autoResume', 'OFF');
 // Progress: stored, used by the level select, reset with a confirmation (Settings > Game).
@@ -1168,7 +1223,7 @@ ok(await page.evaluate(() => !window.__arashi.input.autofireOn && window.__arash
 await md(0, 'mouseup');
 // 3. Gamepad on the name entry: Start finishes it (it does not pause).
 await page.evaluate(() => { window.__arashi.game.hero.score = 46000; });
-await page.keyboard.press('KeyP'); await choose('end');
+await page.keyboard.press('KeyP'); await chooseConfirmed('end');
 await waitShell((x) => x.go === 'initials', 'name entry', 40000);
 await page.waitForTimeout(500);
 await pads([null, [1, 'Pad B']]); await page.waitForTimeout(200);
@@ -1294,7 +1349,7 @@ ok(await page.evaluate(() => !window.__arashi.input.pad.fire), 'the pad fire hel
 await page.evaluate(() => { window.__fakePad = null; });
 await page.waitForTimeout(150);
 if ((await state()).mode !== 'paused') await page.keyboard.press('KeyP');
-await choose('end');
+await chooseConfirmed('end');
 ok(await page.evaluate((n) => window.__arashi.progress.stats.games.arcade === n + 1, susp0.games), 'ending the resumed run counts it once');
 await finishGameOver();
 ok((await listText()).startsWith('NONE ') && await stored() === null, 'a finished run is never listed again');
@@ -1485,7 +1540,7 @@ ok((await active()).rows.join() === 'resume-arcade,discard-arcade,resume-practic
 await choose('resume-practice'); await idle();
 await waitShell((x) => x.kind === 'paused', 'Practice restored');
 ok(await page.evaluate(() => window.__arashi.game.restart === 1 && window.__arashi.settings.restart === 1), 'resuming the Practice run switches to Practice');
-await choose('end'); await finishGameOver();
+await chooseConfirmed('end'); await finishGameOver();
 await setValue('mode', 'ARCADE');
 // Narrow screens: the playfield and its menus fit.
 await page.setViewportSize({ width: 390, height: 844 });
