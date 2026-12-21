@@ -1,4 +1,0 @@
-# The standalone pages are built byte for byte from these files (tools/build.mjs --check), so text
-# files keep LF line endings on every checkout, Windows included; otherwise a rebuild would differ.
-* text=auto eol=lf
-*.png binary

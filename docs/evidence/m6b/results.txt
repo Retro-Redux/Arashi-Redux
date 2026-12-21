@@ -1,9 +1,0 @@
-M6B verification after the PMO review of 05cef73 and release cleanup (2026-12-20), macOS 12.7, Node 20.20.2 (build also checked with Node 24.21.0)
-All browser runs muted (tests/mute.mjs). Safari excluded (owner ruling).
-node --test tests/ (ARASHI_UPSTREAM = pulkomandy/Arashi 9478ac6): 298 tests, 298 pass, 0 fail, 0 skipped
-node --test tests/ without the upstream clone: 292 run, 6 skipped (as the PMO saw)
-node tools/build.mjs --check: 4 pages match sources, 2 archived pages match hashes
-browser-smoke chrome 150.0.7871.125: 294 checks passed; console problems: none
-browser-smoke firefox 148.0.2: 292 checks passed; pointer capture granted; console problems: none
-browser-smoke webkit 17.4 (Playwright 1.45.3): 292 checks passed; mouse steering not verifiable (no movementX)
-release-qa chrome / firefox / webkit: 14 pass, 0 fail each
